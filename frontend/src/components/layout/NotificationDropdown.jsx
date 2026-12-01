@@ -76,6 +76,27 @@ export function NotificationDropdown() {
 
   const getIconConfig = (type = '') => {
     const t = String(type).toLowerCase();
+    if (t.includes('score') || t.includes('trust') || t.includes('penalty')) {
+      return {
+        icon: CheckCircle2,
+        bg: 'bg-emerald-50 text-emerald-600 border border-emerald-200',
+        badge: 'คะแนนความน่าเชื่อถือ',
+      };
+    }
+    if (t.includes('review')) {
+      return {
+        icon: Star,
+        bg: 'bg-amber-50 text-amber-600 border border-amber-200',
+        badge: 'รีวิว',
+      };
+    }
+    if (t.includes('delivery')) {
+      return {
+        icon: CalendarClock,
+        bg: 'bg-orange-50 text-orange-600 border border-orange-200',
+        badge: 'ส่งมอบสินค้า',
+      };
+    }
     if (t.includes('cancel') || t.includes('reject')) {
       return {
         icon: XCircle,

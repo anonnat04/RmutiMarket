@@ -435,6 +435,18 @@ export function MeetupListPage() {
     if (highlightParam) setHighlightId(highlightParam);
   }, [searchParams]);
 
+  // ถ้ามี highlightId จากแจ้งเตือน แต่รายการนั้นเปลี่ยนสถานะไปอยู่แท็บอื่นแล้ว ให้สลับไปแท็บที่แสดงรายการนั้นอัตโนมัติ
+  useEffect(() => {
+    if (!highlightId || myMeetups.length === 0) return;
+    const target = myMeetups.find((m) => String(m.id) === String(highlightId));
+    if (!target) return;
+    const currentTabObj = TABS.find((t) => t.key === activeTab);
+    if (!tabMatches(currentTabObj, target.status)) {
+      const matchingTab = TABS.find((t) => t.key !== 'all' && tabMatches(t, target.status));
+      setActiveTab(matchingTab ? matchingTab.key : 'all');
+    }
+  }, [highlightId, myMeetups, activeTab]);
+
   const highlightRef = useRef(null);
   useEffect(() => {
     if (!highlightId || !highlightRef.current) return;

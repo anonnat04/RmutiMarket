@@ -77,7 +77,10 @@ export function buildNotificationLink(n) {
     if (type.includes('cancel') || type.includes('reject') || title.includes('ยกเลิก') || title.includes('ปฏิเสธ') || title.includes('หมดอายุ') || title.includes('ตัดจบ')) {
       return meetupTarget('cancelled');
     }
-    if (type.includes('confirmed') || type.includes('checkin') || type.includes('check_in') || title.includes('ยืนยันการนัดรับ') || title.includes('เดินทางมาถึง')) {
+    if (type === 'delivery_confirmed' || type.includes('checkin') || type.includes('check_in') || title.includes('เดินทางมาถึง') || title.includes('ยืนยันส่งมอบ') || title.includes('ยืนยันรับสินค้า')) {
+      return meetupTarget('all');
+    }
+    if (type.includes('confirmed') || title.includes('ยืนยันการนัดรับ')) {
       return meetupTarget('confirmed');
     }
     if (type.includes('scheduled') || title.includes('นัดหมายรับสินค้าใหม่') || title.includes('ขอนัดรับ') || title.includes('คำขอนัดรับ')) {
@@ -208,6 +211,10 @@ export const useNotificationStore = create()(
 const socket = getSocket();
 socket.on('new_notification', (rawNotif) => {
   useNotificationStore.getState().pushRealtimeNotification(rawNotif);
+  const t = String(rawNotif?.type || '').toLowerCase();
+  if (t.includes('score') || t.includes('trust') || t.includes('penalty') || t.includes('review')) {
+    useAuthStore.getState().verifyToken();
+  }
 });
 
 socket.on('connect', () => {

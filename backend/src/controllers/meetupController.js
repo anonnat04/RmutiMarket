@@ -890,8 +890,8 @@ async function getMyMeetups(req, res, next) {
         t.status_id = 3;
         a.status_id = 3;
         for (const rev of t.reviews || []) {
-          if (rev.reviewer_id) {
-            await recoverScoreOnDeal(rev.reviewer_id, t.id);
+          if (rev.reviewee_id) {
+            await recoverScoreOnDeal(rev.reviewee_id, t.id);
           }
         }
       }

@@ -160,7 +160,8 @@ async function createReview(req, res, next) {
       .update({ successful_deal_count: (revUser?.successful_deal_count || 0) + 1 })
       .eq("id", uid);
 
-    await recoverScoreOnDeal(uid, txn.id);
+    // เพิ่ม Trust Score +20 คะแนนให้ผู้ที่ได้รับรีวิว (revieweeId) ไม่ใช่ผู้เขียนรีวิว (ป้องกันซ้ำในระดับ DB)
+    await recoverScoreOnDeal(revieweeId, txn.id);
 
     const { data: ratings } = await supabase
       .from("reviews")
