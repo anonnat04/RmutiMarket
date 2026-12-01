@@ -811,9 +811,9 @@ export function ChatPage() {
   let lastDay = "";
 
   return (
-    <div className="grid h-[calc(100dvh-9rem)] grid-cols-1 gap-4 md:h-[calc(100vh-6.5rem)] md:grid-cols-[320px_1fr]">
+    <div className="grid h-[calc(100dvh-9rem)] grid-cols-1 gap-4 md:h-[calc(100dvh-6.5rem)] md:grid-cols-[270px_1fr] lg:grid-cols-[320px_1fr]">
       {/* ───────── รายการแชท ───────── */}
-      <aside className={`cm-card flex-col overflow-hidden ${activeId ? "hidden md:flex" : "flex"}`}>
+      <aside className={`cm-card min-w-0 flex-col overflow-hidden ${activeId ? "hidden md:flex" : "flex"}`}>
         <div className="flex shrink-0 items-center justify-between border-b border-surface-border bg-white px-4 py-3.5">
           <div className="flex items-center gap-2">
             <MessageCircle size={20} className="text-brand-500" strokeWidth={2.2} />
@@ -884,7 +884,7 @@ export function ChatPage() {
       </aside>
 
       {/* ───────── ห้องสนทนา ───────── */}
-      <section className={`cm-card relative flex-col overflow-hidden ${!activeId ? "hidden md:flex" : "flex"}`}>
+      <section className={`cm-card relative min-w-0 flex-col overflow-hidden ${!activeId ? "hidden md:flex" : "flex"}`}>
         {active ? (
           <>
             {/* หัวห้อง */}
@@ -920,7 +920,7 @@ export function ChatPage() {
                 <button
                   type="button"
                   onClick={() => active.productId && navigate(`/products/${active.productId}`)}
-                  className="group flex min-w-[200px] flex-1 items-center gap-3 text-left"
+                  className="group flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
                   <img
                     src={active.productImage}
@@ -1049,7 +1049,7 @@ export function ChatPage() {
                           })()
                         ) : (
                           <div
-                            className={`max-w-[80%] px-3.5 py-2 text-sm leading-relaxed shadow-sm sm:max-w-[70%] ${
+                            className={`min-w-0 max-w-[85%] px-3.5 py-2 text-sm leading-relaxed shadow-sm sm:max-w-[70%] ${
                               mine
                                 ? "rounded-2xl rounded-br-md bg-brand-500 text-white"
                                 : "rounded-2xl rounded-bl-md border border-surface-border bg-white text-ink-900"
@@ -1069,7 +1069,7 @@ export function ChatPage() {
                               </button>
                             )}
                             {!(m.image && m.text === "ส่งรูปภาพ") && (
-                              <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>
                             )}
                             <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-white/80" : "text-ink-400"}`}>
                               <span>{m.pending ? "กำลังส่ง…" : m.time}</span>

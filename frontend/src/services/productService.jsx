@@ -90,6 +90,7 @@ export function formatListing(item) {
     listingType: item.listing_type || "sell",
     productType: uiCondition === "new" ? "new" : "used",
     categoryId: item.categories?.slug ? `cat-${item.categories.slug}` : (item.category_id ? `cat-${item.category_id}` : "cat-others"),
+    categoryDbId: Number(item.category_id ?? item.categories?.id ?? 0) || null,
     categoryName: item.categories?.name || "",
     location: item.campuses?.name || "มทร.อีสาน นครราชสีมา",
     images,

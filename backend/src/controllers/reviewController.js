@@ -23,14 +23,14 @@ async function getUserReviews(req, res, next) {
         ),
         images:review_images(id, image_url),
         transactions!inner(
-          id, buyer_id, seller_id,
+          id, buyer_id, seller_id, status_id, buyer_received, seller_handed_over,
           products(id, title, price, product_images(image_url, is_primary))
         )
       `,
         { count: "exact" }
       )
       .eq("reviewee_id", userId)
-      .eq("transactions.status_id", 3)
+      .not("transactions.status_id", "in", "(4,5)")
       .order("created_at", { ascending: false })
       .range(offset, offset + parseInt(limit) - 1);
 

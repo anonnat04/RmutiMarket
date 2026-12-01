@@ -181,7 +181,7 @@ export function AdminCategoriesPage() {
 
                 {/* Table */}
                 <div className="w-full flex-1">
-                  <div className="overflow-hidden rounded-2xl border border-gray-100">
+                  <div className="overflow-x-auto rounded-2xl border border-gray-100">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-gray-50 text-gray-500">
                         <tr>

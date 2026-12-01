@@ -99,6 +99,9 @@ export const api = {
       body: { resetToken, newPassword },
     }),
 
+  getInterests: (token) =>
+    request("/api/profile/interests", { token }),
+
   updateInterests: (categoryIds, token) =>
     request("/api/profile/interests", {
       method: "PUT",

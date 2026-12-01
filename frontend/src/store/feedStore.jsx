@@ -51,30 +51,30 @@ export const useFeedStore = create()(
        * จะ seed คะแนนเริ่มต้นให้กับหมวดที่เลือกเพื่อให้ feed ทำงานได้ทันที
        */
       seedInterests: (interestIds = []) => {
-        if (!interestIds.length) return;
-        set((state) => {
-          const newCatViews = { ...state.categoryViewCounts };
-          // Seed score ให้ categories ที่เลือก (เสมือนดูแล้ว 5 ครั้ง)
-          interestIds.forEach((id) => {
-            newCatViews[id] = (newCatViews[id] || 0) + 5;
-          });
-          return {
-            seededInterests: interestIds,
-            categoryViewCounts: newCatViews,
-          };
-        });
+        set({ seededInterests: Array.isArray(interestIds) ? interestIds : [] });
       },
 
       /**
        * Calculate unified smart recommendation feed
-       * Priority: 1) Wishlist > 2) Category likes > 3) Direct views > 4) Category views
-       *           > 5) Seeded interests > 6) Searched keywords > 7) Trust score
+       * Priority: 1) User Interests categories first > 2) Wishlist / views / keywords / trust score > 3) Newest
        */
-      getRecommendedFeed: (allProducts = [], wishlistIds = []) => {
+      getRecommendedFeed: (allProducts = [], wishlistIds = [], userInterests = null) => {
         const { viewCounts, categoryViewCounts, likedCategories, searchKeywords, seededInterests } = get();
+        const activeInterests = Array.isArray(userInterests) ? userInterests : seededInterests;
+        const interestNumSet = new Set(
+          (activeInterests || [])
+            .map((id) => Number(String(id).replace(/^cat-/, "")))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        );
+        const interestStrSet = new Set((activeInterests || []).map((id) => String(id)));
 
         return [...allProducts].map((p) => {
           let score = 0;
+          const prodCatNum = Number(p.categoryDbId ?? p.category_id ?? p.categories?.id ?? 0);
+          const isInterested =
+            interestNumSet.size > 0 &&
+            ((Number.isFinite(prodCatNum) && prodCatNum > 0 && interestNumSet.has(prodCatNum)) ||
+              (p.categoryId && interestStrSet.has(String(p.categoryId))));
 
           // 1. Direct liked product (+25)
           if (wishlistIds.includes(p.id)) {
@@ -96,12 +96,7 @@ export const useFeedStore = create()(
             score += Math.min(categoryViewCounts[p.categoryId] * 3, 20);
           }
 
-          // 5. ⭐ INTEREST BOOST — ตรงกับหมวดที่เลือกตอนสมัคร (+20 flat bonus)
-          if (p.categoryId && seededInterests.includes(p.categoryId)) {
-            score += 20;
-          }
-
-          // 6. Matching searched keywords (+12 per matched word)
+          // 5. Matching searched keywords (+12 per matched word)
           if (searchKeywords.length > 0) {
             const titleLower = (p.title || '').toLowerCase();
             const descLower = (p.description || '').toLowerCase();
@@ -113,13 +108,16 @@ export const useFeedStore = create()(
             }
           }
 
-          // 7. Base popularity & trust score
+          // 6. Base popularity & trust score
           if (p.seller?.trustScore) {
             score += p.seller.trustScore * 0.5;
           }
 
-          return { ...p, _feedScore: score };
+          return { ...p, _isInterested: isInterested, _feedScore: score };
         }).sort((a, b) => {
+          if (a._isInterested !== b._isInterested) {
+            return a._isInterested ? -1 : 1;
+          }
           if (b._feedScore !== a._feedScore) {
             return b._feedScore - a._feedScore;
           }

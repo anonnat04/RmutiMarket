@@ -13,6 +13,7 @@ router.get("/wishlist", requireUserAuth, profileController.getWishlist);
 router.post("/wishlist/:listingId", requireUserAuth, profileController.addToWishlist);
 router.delete("/wishlist/:listingId", requireUserAuth, profileController.removeFromWishlist);
 router.post("/verify-student-card", requireUserAuth, profileController.submitStudentCard);
+router.get("/interests", requireUserAuth, profileController.getInterests);
 router.put("/interests", requireUserAuth, profileController.updateInterests);
 router.delete("/me", requireUserAuth, profileController.deleteMyAccount);
 

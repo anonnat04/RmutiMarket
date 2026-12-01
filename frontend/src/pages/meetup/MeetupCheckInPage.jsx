@@ -547,7 +547,7 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
       <div className="relative group rounded-2xl overflow-hidden border border-gray-200 shadow-2xs z-0 isolate">
         <div ref={mapRef} style={{ height: 'clamp(210px, 58vw, 250px)', width: '100%', maxWidth: '100%', cursor: 'grab' }} />
 
-        <div className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5">
+        <div className="absolute top-2.5 left-2.5 right-12 z-10 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -605,33 +605,43 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
 
       {isFullscreen && (
         <div className="fixed inset-0 z-[9999] flex flex-col bg-white animate-in fade-in duration-200">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white/95 backdrop-blur-md shadow-xs z-10">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-[#f95721] shrink-0">
-                <MapPin size={20} />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-ink-900 truncate">
-                  {meetup.locationName || 'จุดนัดรับ มทร.อีสาน'}
-                </h3>
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 mt-0.5">
-                  <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full border border-green-600 bg-green-400/40 inline-block" /> วงกลม {CHECKIN_RADIUS_M} ม. (พื้นที่เช็คอิน)
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" /> จุดนัดรับ
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" /> ผู้ซื้อ
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" /> ผู้ขาย
-                  </span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-3 py-2.5 sm:px-4 sm:py-3 border-b border-gray-200 bg-white/95 backdrop-blur-md shadow-xs z-10">
+            <div className="flex items-start sm:items-center justify-between gap-2 min-w-0">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-[#f95721] shrink-0">
+                  <MapPin size={20} />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-ink-900 break-words">
+                    {meetup.locationName || 'จุดนัดรับ มทร.อีสาน'}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 mt-1">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full border border-green-600 bg-green-400/40 inline-block shrink-0" /> วงกลม {CHECKIN_RADIUS_M} ม. (พื้นที่เช็คอิน)
+                    </span>
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full bg-orange-500 inline-block shrink-0" /> จุดนัดรับ
+                    </span>
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full bg-blue-600 inline-block shrink-0" /> ผู้ซื้อ
+                    </span>
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block shrink-0" /> ผู้ขาย
+                    </span>
+                  </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="flex sm:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-ink-700 hover:bg-gray-200 transition-colors font-bold"
+                aria-label="ปิดโหมดเต็มจอ"
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -639,7 +649,7 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
                     fullMapInstanceRef.current.setView([targetLat, targetLng], 17);
                   }
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-ink-700 hover:bg-gray-50 transition-colors"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-ink-700 hover:bg-gray-50 transition-colors whitespace-nowrap"
               >
                 <Target size={13} className="text-orange-500" /> จุดนัดรับ ({CHECKIN_RADIUS_M}ม.)
               </button>
@@ -647,7 +657,7 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
                 <button
                   type="button"
                   onClick={() => fitAll(fullMapInstanceRef.current, fullLeafletRef.current)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700 hover:bg-blue-100 transition-colors"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
                 >
                   <MapPin size={13} /> ดูภาพรวม
                 </button>
@@ -655,7 +665,7 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
               <button
                 type="button"
                 onClick={() => setIsFullscreen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100 text-ink-700 hover:bg-gray-200 transition-colors font-bold"
+                className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100 text-ink-700 hover:bg-gray-200 transition-colors font-bold"
                 aria-label="ปิดโหมดเต็มจอ"
               >
                 <X size={18} />
@@ -666,16 +676,16 @@ function MiniMap({ meetup, myCoords, peerCoords, role, myName, otherName }) {
           <div className="relative flex-1 w-full h-full bg-gray-100">
             <div ref={fullMapRef} className="w-full h-full" style={{ cursor: 'grab' }} />
 
-            <div className="absolute bottom-5 inset-x-4 z-[400] flex justify-center pointer-events-none">
-              <div className="bg-white/95 backdrop-blur-md border border-gray-200 px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3 pointer-events-auto">
-                <div className="flex items-center gap-2">
-                  <span className="w-3.5 h-3.5 rounded-full bg-orange-500 ring-4 ring-orange-100 inline-block" />
-                  <span className="text-xs font-bold text-ink-900">{meetup.locationName}</span>
+            <div className="absolute bottom-5 inset-x-3 sm:inset-x-4 z-[400] flex justify-center pointer-events-none">
+              <div className="max-w-full bg-white/95 backdrop-blur-md border border-gray-200 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-xl flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pointer-events-auto">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-3.5 h-3.5 rounded-full bg-orange-500 ring-4 ring-orange-100 inline-block shrink-0" />
+                  <span className="text-xs font-bold text-ink-900 break-words">{meetup.locationName}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsFullscreen(false)}
-                  className="px-3 py-1 bg-[#f95721] text-white text-xs font-bold rounded-xl hover:bg-orange-600 transition-colors"
+                  className="px-3 py-1 bg-[#f95721] text-white text-xs font-bold rounded-xl hover:bg-orange-600 transition-colors shrink-0"
                 >
                   เสร็จสิ้น
                 </button>

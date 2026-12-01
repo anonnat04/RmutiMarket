@@ -443,6 +443,25 @@ async function removeFromWishlist(req, res, next) {
 }
 
 // ----------------------------------------------------------------
+// GET /api/profile/interests  — ดึงความสนใจของผู้ใช้ปัจจุบัน
+// ----------------------------------------------------------------
+async function getInterests(req, res, next) {
+  try {
+    const userId = req.user.id;
+    const { data, error } = await supabase
+      .from("user_interests")
+      .select("category_id")
+      .eq("user_id", userId);
+
+    if (error) throw error;
+    const interests = (data || []).map((r) => Number(r.category_id)).filter(Number.isFinite);
+    res.json({ interests });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ----------------------------------------------------------------
 // PUT /api/profile/interests  — อัปเดตความสนใจ
 // ----------------------------------------------------------------
 async function updateInterests(req, res, next) {
@@ -450,21 +469,36 @@ async function updateInterests(req, res, next) {
     const { categoryIds = [] } = req.body;
     const userId = req.user.id;
 
-    // Delete existing
-    await supabase.from("user_interests").delete().eq("user_id", userId);
-
-    if (Array.isArray(categoryIds) && categoryIds.length > 0) {
-      const rows = categoryIds.map((cid) => {
-        let catId = typeof cid === "number" ? cid : parseInt(String(cid).replace(/^cat-/, ""));
-        return {
-          user_id: userId,
-          category_id: !isNaN(catId) ? catId : 1,
-        };
-      });
-      await supabase.from("user_interests").insert(rows);
+    if (!Array.isArray(categoryIds)) {
+      return res.status(400).json({ error: "รูปแบบข้อมูลหมวดหมู่ไม่ถูกต้อง" });
     }
 
-    res.json({ message: "บันทึกหมวดหมู่ที่สนใจเรียบร้อยแล้ว", interests: categoryIds });
+    const uniqueCatIds = [
+      ...new Set(
+        categoryIds
+          .map((cid) => (typeof cid === "number" ? cid : parseInt(String(cid).replace(/^cat-/, ""), 10)))
+          .filter((n) => Number.isInteger(n) && n > 0)
+      ),
+    ];
+
+    if (uniqueCatIds.length === 0) {
+      return res.status(400).json({ error: "กรุณาเลือกหมวดหมู่ที่สนใจอย่างน้อย 1 หมวดหมู่" });
+    }
+
+    const { error: delErr } = await supabase
+      .from("user_interests")
+      .delete()
+      .eq("user_id", userId);
+    if (delErr) throw delErr;
+
+    const rows = uniqueCatIds.map((category_id) => ({
+      user_id: userId,
+      category_id,
+    }));
+    const { error: insErr } = await supabase.from("user_interests").insert(rows);
+    if (insErr) throw insErr;
+
+    res.json({ message: "บันทึกหมวดหมู่ที่สนใจเรียบร้อยแล้ว", interests: uniqueCatIds });
   } catch (err) {
     next(err);
   }
@@ -508,6 +542,7 @@ module.exports = {
   getWishlist,
   addToWishlist,
   removeFromWishlist,
+  getInterests,
   updateInterests,
   submitStudentCard,
   deleteMyAccount,

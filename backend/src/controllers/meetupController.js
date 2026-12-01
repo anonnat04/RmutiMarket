@@ -184,6 +184,15 @@ async function recoverScoreOnDeal(sellerId, transactionId) {
       const newScore = Math.min(100, currentScore + 20);
       const pointsAdded = newScore - currentScore;
 
+      const { error: scoreErr } = await supabase
+        .from("users")
+        .update({ trust_score: newScore })
+        .eq("id", sellerId);
+      if (scoreErr) {
+        console.error("[recoverScoreOnDeal] users update error:", scoreErr);
+        return;
+      }
+
       const { error: histErr } = await supabase.from("user_score_history").insert({
         user_id: sellerId,
         change_amount: pointsAdded,
@@ -194,16 +203,6 @@ async function recoverScoreOnDeal(sellerId, transactionId) {
       });
       if (histErr) {
         console.error("[recoverScoreOnDeal] user_score_history insert error:", histErr);
-        return;
-      }
-
-      const { error: scoreErr } = await supabase
-        .from("users")
-        .update({ trust_score: newScore })
-        .eq("id", sellerId);
-      if (scoreErr) {
-        console.error("[recoverScoreOnDeal] users update error:", scoreErr);
-        return;
       }
 
       await persistAndSendNotification(sellerId, {
@@ -1431,8 +1430,17 @@ async function completeMeetup(req, res, next) {
 
     await supabase.from("products").update({ status_id: 3 }).eq("id", txn.product_id);
 
-    const otherSideConfirmed = Boolean(txn[otherColumn]);
-    const bothConfirmed = otherSideConfirmed;
+    const { data: latestTxn } = await supabase
+      .from("transactions")
+      .select("buyer_received, seller_handed_over")
+      .eq("id", txn.id)
+      .single();
+
+    const bothConfirmed = Boolean(
+      latestTxn
+        ? latestTxn.buyer_received && latestTxn.seller_handed_over
+        : txn[otherColumn]
+    );
 
     if (bothConfirmed) {
       await supabase.from("transactions").update({

@@ -136,7 +136,10 @@ export const useAuthStore = create()(
           } else if (res.ok) {
             const data = await res.json();
             if (data.user) {
-              set({ user: { ...get().user, ...data.user } });
+              set({
+                user: { ...get().user, ...data.user },
+                ...(Array.isArray(data.user.interests) ? { interests: data.user.interests } : {}),
+              });
             }
           }
         } catch (err) {

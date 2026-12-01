@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { fetchProducts } from '@/services/productService';
 import { useAuthStore } from '@/store/authStore';
 import { CategoryBar } from './components/CategoryMenu';
@@ -7,6 +8,7 @@ import { WantToBuyMarquee } from './components/WantToBuyMarquee';
 import { RecommendedProducts } from './components/RecommendedProducts';
 
 export function HomePage() {
+  const location = useLocation();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const user = useAuthStore((s) => s.user);
@@ -20,7 +22,7 @@ export function HomePage() {
       setProducts(data);
       setLoading(false);
     });
-  }, [user?.id, user?.username]);
+  }, [user?.id, user?.username, location.state?.interestsUpdatedAt]);
 
   return (
     <div className="space-y-5">

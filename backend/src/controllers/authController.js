@@ -642,7 +642,20 @@ async function getMe(req, res, next) {
       .single();
 
     if (error) throw error;
-    res.json({ user: formatUser(rawUser) });
+
+    const { data: interestRows } = await supabase
+      .from("user_interests")
+      .select("category_id")
+      .eq("user_id", req.user.id);
+
+    const userInterests = (interestRows || []).map((r) => Number(r.category_id)).filter(Number.isFinite);
+
+    res.json({
+      user: {
+        ...formatUser(rawUser),
+        interests: userInterests,
+      },
+    });
   } catch (err) {
     next(err);
   }

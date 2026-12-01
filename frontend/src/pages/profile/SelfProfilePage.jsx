@@ -727,7 +727,7 @@ export function SelfProfilePage({ user, logout, navigate }) {
       {/* ─── Edit Profile Modal (แก้ได้แค่ username กับเบอร์โทร) ─── */}
       {isEditOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-3xl shadow-2xl">
             <div className="flex items-center justify-between p-5 border-b border-gray-100">
               <h3 className="font-extrabold text-ink-900 text-base flex items-center gap-2">
                 <Pencil size={16} className="text-brand-500" />
@@ -749,7 +749,7 @@ export function SelfProfilePage({ user, logout, navigate }) {
                   required
                   value={editForm.username}
                   onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#f95721]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm focus:outline-none focus:border-[#f95721]"
                   placeholder="เช่น somchai_rmuti"
                 />
               </div>
@@ -760,7 +760,7 @@ export function SelfProfilePage({ user, logout, navigate }) {
                   type="tel"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#f95721]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm focus:outline-none focus:border-[#f95721]"
                   placeholder="08xxxxxxxx"
                 />
               </div>
@@ -795,7 +795,7 @@ export function SelfProfilePage({ user, logout, navigate }) {
       {/* ─── Crop รูปโปรไฟล์: ลากเพื่อจัดตำแหน่งให้อยู่กึ่งกลางวงกลม ─── */}
       {cropOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-white rounded-3xl shadow-2xl">
             <div className="flex items-center justify-between p-5 border-b border-gray-100">
               <h3 className="font-extrabold text-ink-900 text-base">ปรับตำแหน่งรูปโปรไฟล์</h3>
               <button

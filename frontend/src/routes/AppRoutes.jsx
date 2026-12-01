@@ -26,6 +26,7 @@ import { MyWantToBuyPage } from '@/pages/want-to-buy/MyWantToBuyPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { InterestPickerPage } from '@/pages/auth/InterestPickerPage';
+import { EditInterestsPage } from '@/pages/profile/EditInterestsPage';
 
 // Admin Pages
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage';
@@ -63,6 +64,7 @@ export function AppRoutes() {
           <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/profile/:id" element={<ProfilePage />} />
+          <Route path="/edit-interests" element={<EditInterestsPage />} />
           <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/profile/:userId/reviews" element={<ReviewsPage />} />
           <Route path="/my-score" element={<MyScorePage />} />

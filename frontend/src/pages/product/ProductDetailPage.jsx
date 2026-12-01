@@ -979,7 +979,7 @@ export function ProductDetailPage() {
                         value={meetupDate}
                         min={localDateString()}
                         onChange={(e) => setMeetupDate(e.target.value)}
-                        className="h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50/50 px-3 text-sm font-semibold text-ink-900 outline-none focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-100"
+                        className="h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50/50 px-3 text-base sm:text-sm font-semibold text-ink-900 outline-none focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-100"
                       />
                     </div>
                     <div className="min-w-0">
@@ -996,7 +996,7 @@ export function ProductDetailPage() {
                           // เลือกเวลานอกช่วงที่กำหนด → แจ้งทันทีเป็นภาษาไทย
                           setTimeError(v && !isWithinMeetupHours(v) ? `⏰ ${MEETUP_HOURS_TEXT}` : '');
                         }}
-                        className={`h-11 w-full min-w-0 rounded-xl border bg-gray-50/50 px-3 text-sm font-semibold text-ink-900 outline-none focus:bg-white focus:ring-2 focus:ring-brand-100 ${
+                        className={`h-11 w-full min-w-0 rounded-xl border bg-gray-50/50 px-3 text-base sm:text-sm font-semibold text-ink-900 outline-none focus:bg-white focus:ring-2 focus:ring-brand-100 ${
                           timeError ? 'border-red-300 focus:border-red-400' : 'border-gray-200 focus:border-brand-500'
                         }`}
                       />

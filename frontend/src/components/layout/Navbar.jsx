@@ -259,7 +259,7 @@ export function Navbar() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="ค้นหาสินค้า, ราคา, รายละเอียด..."
-                className="min-w-0 flex-1 bg-transparent px-2 text-[13px] text-ink-900 outline-none placeholder:text-gray-400"
+                className="min-w-0 flex-1 bg-transparent px-2 text-base sm:text-sm text-ink-900 outline-none placeholder:text-gray-400"
               />
               {q && (
                 <button

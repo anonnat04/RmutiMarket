@@ -131,7 +131,8 @@ function LowTrustTable({ items }) {
     return <p className="py-8 text-center text-xs text-gray-400">ไม่มีข้อมูลผู้ใช้</p>;
   }
   return (
-    <table className="w-full text-left text-xs">
+    <div className="overflow-x-auto">
+    <table className="w-full min-w-[440px] text-left text-xs">
       <thead className="bg-gray-50 text-gray-500">
         <tr>
           <th className="rounded-l-lg px-3 py-2 font-semibold">อันดับ</th>
@@ -163,6 +164,7 @@ function LowTrustTable({ items }) {
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 
