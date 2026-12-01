@@ -157,6 +157,7 @@ export function ProductListPage() {
           author: {
             id: p.users?.id || p.buyer_id,
             name: p.users?.display_name || p.users?.username || "สมาชิก RMUTI",
+            username: p.users?.username || null,
             avatarUrl: p.users?.avatar_url || null,
             trustScore: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
             trust_score: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
@@ -208,9 +209,10 @@ export function ProductListPage() {
     return list;
   }, [products, conditionFilter, sortBy, isMyProduct]);
 
-  // กรองและเรียงลำดับโพสต์ตามหาสินค้า: กรองโพสต์ที่ยกเลิก และผู้โพสต์ที่ Trust Score < 50 ออก
+  // กรองและเรียงลำดับโพสต์ตามหาสินค้า: กรองโพสต์ของตัวเอง, โพสต์ที่ยกเลิก และผู้โพสต์ที่ Trust Score < 50 ออก
   const sortedWantToBuyPosts = useMemo(() => {
     let list = wantToBuyPosts.filter((p) => {
+      if (isMyPost(p)) return false;
       if (p.status === "cancelled") return false;
       const bScore = p.author?.trustScore ?? p.author?.trust_score ?? 100;
       if (bScore < 50) return false;

@@ -379,9 +379,13 @@ async function cancelTransactionAndRelease(transactionId, productId, nowIso) {
 // Helper: Map Appointment to Frontend UI Model
 // ----------------------------------------------------------------
 function mapAppointment(a) {
-  const apptStatus = formatStatus("appointment_status", a.appointment_status || a.status_id);
+  const rawApptStatus = formatStatus("appointment_status", a.appointment_status || a.status_id);
   const txn = a.transactions || {};
   const txnStatus = formatStatus("transaction_status", txn.transaction_status || txn.status_id);
+  const bothConfirmed = Boolean(txn.buyer_received && txn.seller_handed_over);
+  const apptStatus = (bothConfirmed || Number(txn.status_id) === 3) && ![4, 5].includes(Number(a.status_id))
+    ? formatStatus("appointment_status", 3)
+    : rawApptStatus;
   const prod = txn.products || {};
   const prodImgs = (prod.product_images || []).map((img, i) => ({
     id: img.id,
@@ -864,7 +868,7 @@ async function getMyMeetups(req, res, next) {
     }
 
     query = query
-      .order("appointment_date", { ascending: true })
+      .order("created_at", { ascending: false })
       .range(offset, offset + parseInt(limit) - 1);
 
     const { data, error } = await query;

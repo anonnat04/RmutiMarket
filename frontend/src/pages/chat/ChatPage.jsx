@@ -1137,7 +1137,7 @@ export function ChatPage() {
                   onChange={handleInputChange}
                   placeholder={`พิมพ์ข้อความถึง ${active.name}…`}
                   maxLength={5000}
-                  className="flex-1 rounded-full border border-surface-border bg-surface-muted/50 px-4 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-100"
+                  className="flex-1 rounded-full border border-surface-border bg-surface-muted/50 px-4 py-2.5 text-base sm:text-sm outline-none transition focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-100"
                 />
                 <button
                   type="submit"

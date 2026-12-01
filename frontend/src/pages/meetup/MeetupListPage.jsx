@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { CalendarClock, MapPin, ChevronDown, ChevronUp, Bell, ArrowLeft, ChevronRight, CheckCircle2, XCircle, RefreshCw, Star, AlertTriangle, ShoppingBag, Clock, Calendar, Pin, PartyPopper, PackageCheck, Tag } from 'lucide-react';
+import { CalendarClock, MapPin, ChevronDown, ChevronUp, Bell, ArrowLeft, ChevronRight, CheckCircle2, XCircle, RefreshCw, Star, AlertTriangle, ShoppingBag, Clock, Calendar, Pin, PartyPopper, PackageCheck, Tag, ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useMeetupStore, getCheckInWindow } from '@/store/meetupStore';
 import { useNotificationStore } from '@/store/notificationStore';
@@ -79,6 +79,12 @@ function mapAppointmentFromApi(m) {
   const rawStatusCode = m.statusCode || m.appointment_status?.code || (m.status ? String(m.status).toUpperCase() : 'PENDING');
   let mappedStatus = m.status === 'no_show' ? 'no_show' : (m.status ? mapStatusCode(String(m.status).toUpperCase()) : mapStatusCode(rawStatusCode));
 
+  const bothConfirmedDelivery = Boolean(txn.buyer_received || txn.buyerReceived) && Boolean(txn.seller_handed_over || txn.sellerHandedOver);
+  const txnStatusCode = String(txn.statusCode || txn.transaction_status?.code || (txn.status ? String(txn.status).toUpperCase() : '')).toUpperCase();
+  if ((bothConfirmedDelivery || txnStatusCode === 'COMPLETED' || Number(txn.status_id) === 3) && !['cancelled', 'no_show'].includes(mappedStatus)) {
+    mappedStatus = 'completed';
+  }
+
   const images = product.images || product.product_images || [];
   const coverImage =
     m.productImage ||
@@ -103,7 +109,7 @@ function mapAppointmentFromApi(m) {
   const buyerCheckedIn = Boolean(m.buyerCheckedIn || m.buyer_checked_in);
   const sellerCheckedIn = Boolean(m.sellerCheckedIn || m.seller_checked_in);
 
-  if ((rawStatusCode === 'CONFIRMED' || mappedStatus === 'confirmed') && isMeetupOverdue(date, time, buyerCheckedIn, sellerCheckedIn)) {
+  if (mappedStatus === 'confirmed' && !bothConfirmedDelivery && isMeetupOverdue(date, time, buyerCheckedIn, sellerCheckedIn)) {
     mappedStatus = 'no_show';
   }
 
@@ -148,6 +154,8 @@ function mapAppointmentFromApi(m) {
     sellerConfirmedDelivery: Boolean(txn.seller_handed_over || txn.sellerHandedOver),
     note: m.meetingDetail || m.meeting_detail || '',
     reviews: m.reviews || txn.reviews || [],
+    createdAt: m.created_at || m.createdAt || null,
+    scheduledAt: m.scheduledAt || m.scheduled_at || (date ? `${date}T${time || '00:00'}` : null),
     isDb: true,
   };
 }
@@ -289,6 +297,7 @@ export function MeetupListPage() {
   const [loadingDb, setLoadingDb] = useState(false);
   const [reviewTarget, setReviewTarget] = useState(null);
   const [activeTab, setActiveTab] = useState(() => { const p = searchParams.get('tab'); return (p && TABS.some(t => t.key === p)) ? p : 'pending'; });
+  const [sortOrder, setSortOrder] = useState('newest'); // 'newest' | 'oldest'
   const [highlightId, setHighlightId] = useState(() => searchParams.get('highlight') || null);
   const [expandedMap, setExpandedMap] = useState(null);
   const [cancelLoading, setCancelLoading] = useState(null);
@@ -354,10 +363,22 @@ export function MeetupListPage() {
       return String(m.buyerId) === String(myId) || String(m.sellerId) === String(myId);
     });
   }, [allMeetups, myId]);
-  const filteredMeetups = myMeetups.filter((m) => {
+  const filteredMeetups = useMemo(() => {
     const tab = TABS.find((t) => t.key === activeTab);
-    return tabMatches(tab, m.status);
-  });
+    const list = myMeetups.filter((m) => tabMatches(tab, m.status));
+    const getSortMs = (m) => {
+      const createdMs = m.createdAt ? new Date(m.createdAt).getTime() : 0;
+      const schedMs = m.scheduledAt ? new Date(m.scheduledAt).getTime() : 0;
+      return (Number.isFinite(createdMs) && createdMs > 0 ? createdMs : 0) ||
+        (Number.isFinite(schedMs) && schedMs > 0 ? schedMs : 0);
+    };
+    return [...list].sort((a, b) => {
+      const diff = getSortMs(b) - getSortMs(a);
+      if (diff !== 0) return sortOrder === 'newest' ? diff : -diff;
+      const idDiff = Number(b.id || 0) - Number(a.id || 0);
+      return sortOrder === 'newest' ? idDiff : -idDiff;
+    });
+  }, [myMeetups, activeTab, sortOrder]);
 
   const pendingCount = myMeetups.filter((m) => {
     const role = String(m.buyerId) === String(myId) ? 'buyer' : 'seller';
@@ -560,6 +581,19 @@ export function MeetupListPage() {
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
+            onClick={() => setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors shadow-2xs ${
+              sortOrder === 'newest'
+                ? 'border-brand-300 bg-brand-50 text-brand-700'
+                : 'border-gray-200 bg-white text-gray-700 hover:text-orange-600 hover:border-orange-300'
+            }`}
+            title={sortOrder === 'newest' ? 'กำลังเรียง: ล่าสุดอยู่บนสุด (กดเพื่อสลับ)' : 'กำลังเรียง: เก่าสุดอยู่บนสุด (กดเพื่อสลับ)'}
+          >
+            {sortOrder === 'newest' ? <ArrowDownWideNarrow size={13} /> : <ArrowUpNarrowWide size={13} />}
+            <span>{sortOrder === 'newest' ? 'ล่าสุด' : 'เก่าสุด'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => fetchMeetups()}
             disabled={loadingDb}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:text-orange-600 hover:border-orange-300 transition-colors shadow-2xs disabled:opacity-50"
@@ -666,10 +700,17 @@ export function MeetupListPage() {
             const userReviewFromDb = Array.isArray(m.reviews)
               ? m.reviews.find((r) => String(r.reviewer_id) === String(myId))
               : null;
+            const otherReviewFromDb = Array.isArray(m.reviews)
+              ? m.reviews.find((r) => String(r.reviewer_id) !== String(myId))
+              : null;
             const myReview =
               (role === 'buyer' ? m.buyerReview : m.sellerReview) ||
               m.myReview ||
               userReviewFromDb;
+            const otherReview =
+              (role === 'buyer' ? m.sellerReview : m.buyerReview) ||
+              m.otherReview ||
+              otherReviewFromDb;
 
             const hasAction =
               (m.status === 'pending' && role === 'seller') ||
@@ -719,9 +760,9 @@ export function MeetupListPage() {
                     )}
                   </div>
                 </div>
-                {m.status === 'completed' && myReview ? (
+                {m.status === 'completed' ? (
                   <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold bg-emerald-100 text-emerald-800 shrink-0">
-                    <CheckCircle2 size={12} /> เสร็จสิ้นแล้ว
+                    <CheckCircle2 size={12} /> ขายเสร็จสิ้น
                   </span>
                 ) : (
                   <MeetupStatusBadge status={m.status} />
@@ -898,15 +939,15 @@ export function MeetupListPage() {
                 </div>
               )}
 
-              {/* ─── Completed / ยืนยันแล้ว: ส่วนรีวิว ─── */}
+              {/* ─── Completed / ยืนยันแล้ว: ส่วนรีวิวของทั้ง 2 ฝ่าย ─── */}
               {(m.status === 'completed' || myConfirmedDelivery) && !m.isNoShow && m.status !== 'cancelled' && (
-                <div className="flex flex-col gap-2 pt-1 border-t border-gray-100">
+                <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
                   <div className="flex flex-wrap items-center gap-2">
                     {myReview ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
                           <CheckCircle2 size={14} className="text-emerald-600" />
-                          เสร็จสิ้นแล้ว (ให้คะแนนแล้ว)
+                          คุณรีวิวให้ {otherName} แล้ว
                           <span className="ml-1 inline-flex items-center gap-0.5 text-amber-500 font-bold">
                             {Array.from({ length: myReview.rating || 5 }).map((_, idx) => (
                               <Star key={idx} size={11} className="fill-amber-400 text-amber-500" />
@@ -914,38 +955,20 @@ export function MeetupListPage() {
                           </span>
                         </span>
                         {myReview.comment && (
-                          <span className="text-xs text-gray-500 italic">
+                          <span className="text-xs text-gray-600 italic">
                             "{myReview.comment}"
                           </span>
                         )}
-                        <Link
-                          to={targetUserId ? `/profile/${targetUserId}/reviews` : '/reviews'}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-[#f95721] font-bold text-xs transition-colors shadow-2xs"
-                          title={`ดูหน้ารีวิวของ ${otherName}`}
-                        >
-                          <Star size={13} className="fill-[#f95721] text-[#f95721]" />
-                          <span>ดูรีวิว ({otherName})</span>
-                          <ChevronRight size={13} />
-                        </Link>
                       </div>
                     ) : myConfirmedDelivery ? (
                       // FIX: ปุ่มให้คะแนนแสดงเฉพาะคนที่ยืนยันรับ/ส่งมอบของฝั่งตัวเองแล้วเท่านั้น
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => setReviewTarget({ meetup: m, role })}
-                          className="bg-[#f95721] hover:bg-orange-600 text-white font-bold text-xs shadow-xs"
-                        >
-                          <Star size={13} className="fill-white" /> ให้คะแนน
-                        </Button>
-                        <Link
-                          to={targetUserId ? `/profile/${targetUserId}/reviews` : '/reviews'}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-xs transition-colors shadow-2xs"
-                        >
-                          <span>ดูรีวิว ({otherName})</span>
-                          <ChevronRight size={13} />
-                        </Link>
-                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => setReviewTarget({ meetup: m, role })}
+                        className="bg-[#f95721] hover:bg-orange-600 text-white font-bold text-xs shadow-xs"
+                      >
+                        <Star size={13} className="fill-white" /> ให้คะแนน
+                      </Button>
                     ) : (
                       // นัดถูกมาร์คว่าเสร็จแล้ว แต่ฝั่งเรายังไม่ได้กดยืนยัน → พาไปกดยืนยันก่อน
                       <div className="flex flex-wrap items-center gap-2">
@@ -962,6 +985,42 @@ export function MeetupListPage() {
                         </Link>
                       </div>
                     )}
+                  </div>
+
+                  {/* รีวิวจากอีกฝ่ายถึงคุณ */}
+                  {otherReview ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 font-bold text-xs border border-amber-200">
+                        <Star size={13} className="fill-amber-400 text-amber-500" />
+                        {otherName} รีวิวให้คุณ
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-amber-500 font-bold">
+                          {Array.from({ length: otherReview.rating || 5 }).map((_, idx) => (
+                            <Star key={idx} size={11} className="fill-amber-400 text-amber-500" />
+                          ))}
+                        </span>
+                      </span>
+                      {otherReview.comment && (
+                        <span className="text-xs text-gray-600 italic">
+                          "{otherReview.comment}"
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-gray-400">
+                      รอ {otherName} ให้คะแนนรีวิว
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={targetUserId ? `/profile/${targetUserId}/reviews` : '/reviews'}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-[#f95721] font-bold text-xs transition-colors shadow-2xs"
+                      title={`ดูหน้ารีวิวของ ${otherName}`}
+                    >
+                      <Star size={13} className="fill-[#f95721] text-[#f95721]" />
+                      <span>ดูรีวิว ({otherName})</span>
+                      <ChevronRight size={13} />
+                    </Link>
                   </div>
                 </div>
               )}

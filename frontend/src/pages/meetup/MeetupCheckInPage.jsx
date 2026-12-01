@@ -43,11 +43,18 @@ function formatTime(isoStr) {
 }
 
 // อ่านตำแหน่ง GPS "ที่แม่นที่สุด" ภายในเวลาที่กำหนด (พร้อม fallback ไปยังพิกัดล่าสุด)
-function getBestPosition({ maxWaitMs = 8000, goodAccuracy = 5, fallbackCoords = null } = {}) {
+function getBestPosition({ maxWaitMs = 4500, goodAccuracy = 35, fallbackCoords = null } = {}) {
+  const hasFallback = Boolean(
+    fallbackCoords && Number.isFinite(fallbackCoords.lat) && Number.isFinite(fallbackCoords.lng)
+  );
+  const toPos = (c) => ({
+    coords: { latitude: c.lat, longitude: c.lng, accuracy: c.accuracy },
+  });
+
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
-      if (fallbackCoords && Number.isFinite(fallbackCoords.lat) && Number.isFinite(fallbackCoords.lng)) {
-        resolve({ coords: { latitude: fallbackCoords.lat, longitude: fallbackCoords.lng, accuracy: fallbackCoords.accuracy } });
+      if (hasFallback) {
+        resolve(toPos(fallbackCoords));
         return;
       }
       reject(new Error('อุปกรณ์นี้ไม่รองรับ GPS กรุณาเปิดตำแหน่งที่ตั้งบนอุปกรณ์แล้วลองอีกครั้ง'));
@@ -70,23 +77,15 @@ function getBestPosition({ maxWaitMs = 8000, goodAccuracy = 5, fallbackCoords = 
         reject(err);
         return;
       }
+      if (hasFallback) {
+        resolve(toPos(fallbackCoords));
+        return;
+      }
       // ลองอ่านแบบ standard accuracy เผื่อ high accuracy timeout (เช่น บนคอม/ในอาคาร)
       navigator.geolocation.getCurrentPosition(
         (pos) => resolve(pos),
-        () => {
-          if (fallbackCoords && Number.isFinite(fallbackCoords.lat) && Number.isFinite(fallbackCoords.lng)) {
-            resolve({
-              coords: {
-                latitude: fallbackCoords.lat,
-                longitude: fallbackCoords.lng,
-                accuracy: fallbackCoords.accuracy,
-              },
-            });
-          } else {
-            reject(err || { code: 3 });
-          }
-        },
-        { enableHighAccuracy: false, timeout: 4000, maximumAge: 15000 }
+        () => reject(err || { code: 3 }),
+        { enableHighAccuracy: false, timeout: 4000, maximumAge: 30000 }
       );
     };
     watchId = navigator.geolocation.watchPosition(
@@ -1153,12 +1152,23 @@ export function MeetupCheckInPage() {
     checkInInFlightRef.current = true;
     setCheckingIn(true);
     try {
-      // อ่านตำแหน่งสดที่แม่นที่สุด (สูงสุด 8 วินาที) พร้อม fallback ไปยังพิกัด GPS ล่าสุดที่หน้าเว็บอ่านไว้ได้แล้ว
-      const pos = await getBestPosition({
-        maxWaitMs: 8000,
-        goodAccuracy: 5,
-        fallbackCoords: myCoordsRef.current,
-      });
+      // ถ้ามีพิกัด GPS ล่าสุดที่ยังใหม่ (< 15 วินาที) และอยู่ในระยะ + ความแม่นยำที่เช็คอินได้แล้ว ใช้ได้ทันทีไม่ต้องรอ
+      const cached = myCoordsRef.current;
+      const isCachedFresh =
+        cached &&
+        Number.isFinite(cached.lat) &&
+        Number.isFinite(cached.lng) &&
+        Date.now() - (cached.updatedAt || 0) < 15000 &&
+        (!Number.isFinite(cached.accuracy) || cached.accuracy <= CHECKIN_MAX_ACCURACY_M) &&
+        Math.round(haversineDistanceMeters(cached.lat, cached.lng, targetPoint.lat, targetPoint.lng)) <= CHECKIN_RADIUS_M;
+
+      const pos = isCachedFresh
+        ? { coords: { latitude: cached.lat, longitude: cached.lng, accuracy: cached.accuracy } }
+        : await getBestPosition({
+            maxWaitMs: 4500,
+            goodAccuracy: 35,
+            fallbackCoords: cached,
+          });
       const coordinates = {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
