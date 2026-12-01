@@ -21,7 +21,7 @@ module.exports = {
   // Rate Limits
   RATE_LIMITS: {
     GLOBAL_WINDOW_MS: 15 * 60 * 1000,
-    GLOBAL_MAX: 300,
+    GLOBAL_MAX: 1000,
     USER_LOGIN_MAX: 25,
     ADMIN_LOGIN_MAX: 8,
     OTP_VERIFY_MAX: 30,

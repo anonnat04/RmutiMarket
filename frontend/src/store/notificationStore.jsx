@@ -122,6 +122,10 @@ function mapBackendNotification(n) {
   };
 }
 
+let notifInflight = false;
+let notifLastFetchedAt = 0;
+let notifRateLimitedUntil = 0;
+
 export const useNotificationStore = create()(
   persist(
     (set, get) => ({
@@ -129,23 +133,34 @@ export const useNotificationStore = create()(
       loaded: false,
 
       // ดึงแจ้งเตือนจริงจาก backend (ตาราง notifications)
-      fetchNotifications: async () => {
+      fetchNotifications: async (force = false) => {
         const token = useAuthStore.getState().token;
         if (!token) return;
+        const now = Date.now();
+        if (now < notifRateLimitedUntil) return;
+        if (!force && now - notifLastFetchedAt < 8000) return;
+        if (notifInflight) return;
 
+        notifInflight = true;
         try {
           const res = await api.getNotifications();
           if (res?.notifications) {
             const backendList = res.notifications.map(mapBackendNotification);
-            set((state) => {
-              return {
-                notifications: dedupeNotifications(backendList),
-                loaded: true,
-              };
-            });
+            set(() => ({
+              notifications: dedupeNotifications(backendList),
+              loaded: true,
+            }));
           }
+          notifLastFetchedAt = Date.now();
+          notifRateLimitedUntil = 0;
         } catch (err) {
-          console.warn('Could not fetch notifications:', err);
+          if (err?.status === 429) {
+            const retryMs = (err?.retryAfter || 15) * 1000;
+            notifRateLimitedUntil = Date.now() + retryMs;
+          }
+          console.warn('Could not fetch notifications:', err?.message || err);
+        } finally {
+          notifInflight = false;
         }
       },
 

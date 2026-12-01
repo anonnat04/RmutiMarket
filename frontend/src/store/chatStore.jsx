@@ -3,20 +3,28 @@ import { api } from '@/lib/api';
 import { getSocket } from '@/services/socket';
 import { useAuthStore } from '@/store/authStore';
 
-// กัน fetch ซ้อนกัน และรวมการเรียกถี่ๆ ให้เหลือครั้งเดียว
+// กัน fetch ซ้อนกัน, รวมการเรียกถี่ๆ และป้องกัน 429 ด้วย Exponential Backoff
 let inflight = false;
 let debounceTimer = null;
+let lastFetchedAt = 0;
+let rateLimitedUntil = 0;
+let backoffMs = 15000;
+const MIN_PASSIVE_GAP_MS = 10000;
 
 export const useChatStore = create((set, get) => ({
   unreadCount: 0,
   loading: false,
+  rateLimitMessage: '',
 
-  fetchUnreadCount: async () => {
+  fetchUnreadCount: async ({ force = false } = {}) => {
     const token = useAuthStore.getState().token;
     if (!token) {
-      set({ unreadCount: 0 });
+      set({ unreadCount: 0, rateLimitMessage: '' });
       return;
     }
+    const now = Date.now();
+    if (now < rateLimitedUntil) return;
+    if (!force && now - lastFetchedAt < MIN_PASSIVE_GAP_MS) return;
     if (inflight) return;
 
     inflight = true;
@@ -28,9 +36,18 @@ export const useChatStore = create((set, get) => ({
         const total = res.conversations.reduce((acc, c) => {
           return acc + (Number(c.unreadCount) || (c.unread ? 1 : 0));
         }, 0);
-        set({ unreadCount: total });
+        set({ unreadCount: total, rateLimitMessage: '' });
       }
+      lastFetchedAt = Date.now();
+      backoffMs = 15000;
+      rateLimitedUntil = 0;
     } catch (err) {
+      if (err?.status === 429) {
+        const retryMs = err?.retryAfter ? err.retryAfter * 1000 : backoffMs;
+        rateLimitedUntil = Date.now() + retryMs;
+        backoffMs = Math.min(backoffMs * 2, 120000);
+        set({ rateLimitMessage: err?.message || 'คำขอมากเกินไปชั่วคราว กรุณารอสักครู่' });
+      }
       console.warn('[useChatStore] fetchUnreadCount error:', err?.message);
     } finally {
       inflight = false;
@@ -39,9 +56,10 @@ export const useChatStore = create((set, get) => ({
   },
 
   // เรียกแบบ debounce ใช้กับ event จาก socket ที่อาจมาถี่
-  scheduleFetch: (delay = 300) => {
+  scheduleFetch: (delay = 350, force = false) => {
+    if (Date.now() < rateLimitedUntil) return;
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => get().fetchUnreadCount(), delay);
+    debounceTimer = setTimeout(() => get().fetchUnreadCount({ force }), delay);
   },
 
   incrementUnread: () => {
@@ -68,7 +86,7 @@ socket.on('new_message', (msg) => {
   // ถ้าไม่ใช่ข้อความที่ตัวเองส่ง ให้ดึงยอด unread ใหม่
   if (!currentUser || String(senderId) !== String(currentUser?.id)) {
     // รอให้หน้าแชทที่เปิดอยู่ mark read ก่อน แล้วค่อยเทียบยอดกับฐานข้อมูล
-    useChatStore.getState().scheduleFetch(350);
+    useChatStore.getState().scheduleFetch(400, true);
   }
 });
 
@@ -79,42 +97,45 @@ socket.on('new_notification', (n) => {
     ['message', 'chat_message', 'meetup_scheduled', 'meetup_confirmed', 'meetup_cancelled', 'deal_completed', 'transaction_update'].includes(t) ||
     t.includes('meetup')
   ) {
-    useChatStore.getState().scheduleFetch(150);
+    useChatStore.getState().scheduleFetch(300, true);
   }
 });
 
 socket.on('meetup_updated', () => {
-  useChatStore.getState().scheduleFetch(200);
+  useChatStore.getState().scheduleFetch(400);
 });
 
 socket.on('meetup_status_update', () => {
-  useChatStore.getState().scheduleFetch(200);
+  useChatStore.getState().scheduleFetch(400);
 });
 
 // อ่านข้อความแล้ว (เช่น เปิดอ่านจากอีกแท็บ) ให้ลดยอดตาม
 socket.on('messages_read', () => {
-  useChatStore.getState().scheduleFetch(300);
+  useChatStore.getState().scheduleFetch(350, true);
 });
 
 socket.on('connect', () => {
-  useChatStore.getState().fetchUnreadCount();
+  useChatStore.getState().scheduleFetch(500);
 });
 
-// ─── Refresh สำรอง: polling + กลับมาที่แท็บ ───────────────────────
-// กันกรณี socket หลุด/ยังไม่ authenticate ทัน ทำให้ไม่ได้รับ event
+// ─── Refresh สำรอง: เฉพาะเมื่อ Socket.IO ไม่ได้เชื่อมต่อ หรือทุก 2 นาที ───
 if (typeof window !== 'undefined') {
   window.setInterval(() => {
-    if (document.visibilityState === 'visible' && useAuthStore.getState().token) {
+    if (
+      document.visibilityState === 'visible' &&
+      useAuthStore.getState().token &&
+      !socket.connected
+    ) {
       useChatStore.getState().fetchUnreadCount();
     }
-  }, 30000);
+  }, 60000);
 
   window.addEventListener('focus', () => {
-    useChatStore.getState().fetchUnreadCount();
+    useChatStore.getState().scheduleFetch(400);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      useChatStore.getState().fetchUnreadCount();
+      useChatStore.getState().scheduleFetch(400);
     }
   });
 }
@@ -126,16 +147,16 @@ useAuthStore.subscribe((state, previousState) => {
     if (!state.token) {
       useChatStore.getState().setUnreadCount(0);
     } else {
-      useChatStore.getState().fetchUnreadCount();
+      useChatStore.getState().fetchUnreadCount({ force: true });
     }
   }
 });
 
 // ตรวจสอบเมื่อ token เปลี่ยนหรือ hydrate
 if (useAuthStore.persist?.hasHydrated?.()) {
-  useChatStore.getState().fetchUnreadCount();
+  useChatStore.getState().scheduleFetch(200);
 } else {
   useAuthStore.persist?.onFinishHydration?.(() => {
-    useChatStore.getState().fetchUnreadCount();
+    useChatStore.getState().scheduleFetch(200);
   });
 }

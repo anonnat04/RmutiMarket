@@ -28,24 +28,85 @@ function getActiveToken() {
   return null;
 }
 
+const inflightGets = new Map();
+const rateLimitCooldowns = new Map();
+
+function parseRetryAfterSec(res) {
+  const raw = res.headers?.get?.("Retry-After");
+  if (!raw) return 15;
+  const num = Number(raw);
+  if (Number.isFinite(num) && num > 0) return Math.min(Math.ceil(num), 120);
+  const dateMs = Date.parse(raw);
+  if (!Number.isNaN(dateMs)) {
+    const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
+    if (diffSec > 0) return Math.min(diffSec, 120);
+  }
+  return 15;
+}
+
 async function request(path, { method = "GET", body, token } = {}) {
   const activeToken = token || getActiveToken();
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(data.error || `คำขอไม่สำเร็จ (${res.status})`);
-    error.status = res.status;
-    error.data = data;
-    throw error;
+  const normalizedMethod = String(method || "GET").toUpperCase();
+  const basePath = path.split("?")[0];
+
+  // ป้องกันการยิงซ้ำไปยัง endpoint ที่เพิ่งถูกจำกัด Rate Limit (429)
+  const cooldownUntil = rateLimitCooldowns.get(basePath) || 0;
+  if (Date.now() < cooldownUntil) {
+    const waitSec = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
+    const err = new Error(`คำขอมากเกินไปชั่วคราว กรุณารอ ${waitSec} วินาทีแล้วลองใหม่อีกครั้ง`);
+    err.status = 429;
+    err.retryAfter = waitSec;
+    err.isRateLimited = true;
+    throw err;
   }
-  return data;
+
+  // Deduplicate concurrent GET requests to the exact same path & token
+  const dedupeKey = normalizedMethod === "GET" ? `${path}::${activeToken || ""}` : null;
+  if (dedupeKey && inflightGets.has(dedupeKey)) {
+    return inflightGets.get(dedupeKey);
+  }
+
+  const exec = async () => {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: normalizedMethod,
+      headers: {
+        "Content-Type": "application/json",
+        ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 429) {
+        const retryAfter = parseRetryAfterSec(res);
+        rateLimitCooldowns.set(basePath, Date.now() + retryAfter * 1000);
+        const error = new Error(
+          data.error || `คำขอมากเกินไปชั่วคราว กรุณารอ ${retryAfter} วินาทีแล้วลองใหม่อีกครั้ง`
+        );
+        error.status = 429;
+        error.retryAfter = retryAfter;
+        error.isRateLimited = true;
+        error.data = data;
+        throw error;
+      }
+      const error = new Error(data.error || `คำขอไม่สำเร็จ (${res.status})`);
+      error.status = res.status;
+      error.data = data;
+      throw error;
+    }
+    rateLimitCooldowns.delete(basePath);
+    return data;
+  };
+
+  if (!dedupeKey) {
+    return exec();
+  }
+
+  const promise = exec().finally(() => {
+    inflightGets.delete(dedupeKey);
+  });
+  inflightGets.set(dedupeKey, promise);
+  return promise;
 }
 
 export const api = {

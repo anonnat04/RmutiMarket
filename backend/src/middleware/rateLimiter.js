@@ -1,13 +1,38 @@
 const rateLimit = require("express-rate-limit");
-const { RATE_LIMITS } = require("../config/constants");
+const jwt = require("jsonwebtoken");
+const { RATE_LIMITS, JWT_SECRET } = require("../config/constants");
 
-// Global IP-level rate limit
+function resolveRateLimitKey(req) {
+  const auth = req.headers?.authorization || "";
+  if (auth.startsWith("Bearer ")) {
+    try {
+      const payload = jwt.verify(auth.slice(7), JWT_SECRET);
+      if (payload?.sub) return `user:${payload.sub}`;
+    } catch (_) {
+      // Fallback to IP if token is invalid/expired/admin
+    }
+  }
+  return `ip:${req.ip || "unknown"}`;
+}
+
+// Global per-user/IP rate limit
 const globalLimiter = rateLimit({
   windowMs: RATE_LIMITS.GLOBAL_WINDOW_MS,
   max: RATE_LIMITS.GLOBAL_MAX,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "คำขอมากเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง" },
+  keyGenerator: resolveRateLimitKey,
+  handler: (req, res, _next, options) => {
+    const retryAfterSec = Math.ceil((options.windowMs || 60000) / 1000);
+    res.setHeader("Retry-After", String(Math.min(retryAfterSec, 60)));
+    console.warn(
+      `⚠️ [RATE_LIMIT_429] ${new Date().toISOString()} [${req.method}] ${req.originalUrl} key=${resolveRateLimitKey(req)}`
+    );
+    res.status(429).json({
+      error: "คำขอมากเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง",
+      retryAfter: Math.min(retryAfterSec, 60),
+    });
+  },
   // หน้านัดรับ polling สถานะเพื่อรับการเช็คอินของอีกฝ่าย จึงต้องไม่กิน
   // quota รวมของทั้ง IP (มือถือหลายเครื่องใน Wi-Fi เดียวกันจะชนกันได้ง่าย)
   skip: (req) =>
