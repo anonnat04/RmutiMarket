@@ -721,7 +721,7 @@ export function ProductDetailPage() {
 
             {/* Choice Buttons */}
             <div className="space-y-3">
-              {/* Option 1: ทักแชทก่อน (แนะนำ) */}
+              {/* Option 1: ทักแชทก่อน */}
               <button
                 type="button"
                 onClick={() => {
@@ -747,29 +747,6 @@ export function ProductDetailPage() {
                   </p>
                 </div>
                 <ArrowRight size={18} className="text-[#f95721] mt-2 shrink-0 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              {/* Option 2: เลือกวันนัดรับเลย */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowActionChoiceModal(false);
-                  setShowBuyModal(true);
-                }}
-                className="w-full text-left p-4 rounded-2xl border border-gray-200 bg-white hover:border-orange-300 hover:bg-orange-50/20 transition-all group flex items-start gap-3.5 shadow-2xs"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 shadow-2xs group-hover:bg-orange-100 group-hover:text-brand-600 group-hover:scale-105 transition-all">
-                  <CalendarClock size={22} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <span className="font-black text-sm text-ink-900 group-hover:text-brand-600 transition-colors">
-                    เลือกวันและจุดนัดรับเลย
-                  </span>
-                  <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                    เลือกจุดปลอดภัยใน มทร.อีสาน วันที่ และเวลาเพื่อนัดรับทันที
-                  </p>
-                </div>
-                <ArrowRight size={18} className="text-gray-400 mt-2 shrink-0 group-hover:translate-x-1 group-hover:text-brand-500 transition-all" />
               </button>
             </div>
 
