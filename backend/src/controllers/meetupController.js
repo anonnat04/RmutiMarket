@@ -873,6 +873,30 @@ async function getMyMeetups(req, res, next) {
     const { data, error } = await query;
     if (error) throw error;
 
+    // Auto-heal transactions/appointments where both sides confirmed delivery but status_id remained 2
+    for (const a of data || []) {
+      const t = a.transactions;
+      if (
+        t &&
+        t.buyer_received &&
+        t.seller_handed_over &&
+        Number(t.status_id) !== 3 &&
+        ![4, 5].includes(Number(t.status_id)) &&
+        ![4, 5].includes(Number(a.status_id))
+      ) {
+        const nowIso = new Date().toISOString();
+        await supabase.from("transactions").update({ status_id: 3, completed_at: nowIso }).eq("id", t.id);
+        await supabase.from("appointments").update({ status_id: 3 }).eq("id", a.id);
+        t.status_id = 3;
+        a.status_id = 3;
+        for (const rev of t.reviews || []) {
+          if (rev.reviewer_id) {
+            await recoverScoreOnDeal(rev.reviewer_id, t.id);
+          }
+        }
+      }
+    }
+
     const formatted = (data || []).map(mapAppointment).filter(Boolean);
     res.json({ meetups: formatted, total: formatted.length });
   } catch (err) {

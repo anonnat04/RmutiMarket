@@ -30,7 +30,7 @@ async function getUserReviews(req, res, next) {
         { count: "exact" }
       )
       .eq("reviewee_id", userId)
-      .not("transactions.status_id", "in", "(4,5)")
+      .in("transactions.status_id", [1, 2, 3])
       .order("created_at", { ascending: false })
       .range(offset, offset + parseInt(limit) - 1);
 
