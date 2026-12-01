@@ -370,21 +370,21 @@ export function ScheduleMeetupPage() {
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {/* วันที่ */}
-            <div>
+            <div className="min-w-0">
               <label className="mb-1.5 block text-xs font-medium text-ink-700">วันที่นัดรับ</label>
               <input
                 type="date"
                 value={date}
                 min={localDateString()}
                 onChange={(e) => setDate(e.target.value)}
-                className="block w-full rounded-xl border border-surface-border bg-white px-3 py-2.5 text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="block w-full max-w-full min-w-0 appearance-none box-border rounded-xl border border-surface-border bg-white px-3 py-2.5 text-base sm:text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
               {errors.date && <p className="mt-1 text-xs font-medium text-red-500">{errors.date}</p>}
             </div>
 
             {/* เวลา */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label className="block text-xs font-medium text-ink-700">เวลานัดรับ</label>
                 <button
                   type="button"
@@ -399,7 +399,7 @@ export function ScheduleMeetupPage() {
                       setErrors((prev) => ({ ...prev, time: `ตอนนี้อยู่นอกเวลานัดรับ — ${MEETUP_HOURS_TEXT}` }));
                     }
                   }}
-                  className="text-[11px] font-bold text-orange-600 hover:underline inline-flex items-center gap-1"
+                  className="text-[11px] font-bold text-orange-600 hover:underline inline-flex items-center gap-1 shrink-0"
                 >
                   <Zap size={12} /> นัดตอนนี้เลย
                 </button>
@@ -418,7 +418,7 @@ export function ScheduleMeetupPage() {
                     time: v && !isWithinMeetupHours(v) ? MEETUP_HOURS_TEXT : null,
                   }));
                 }}
-                className="block w-full rounded-xl border border-surface-border bg-white px-3 py-2.5 text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="block w-full max-w-full min-w-0 appearance-none box-border rounded-xl border border-surface-border bg-white px-3 py-2.5 text-base sm:text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
               {errors.time && <p className="mt-1 text-xs font-medium text-red-500">{errors.time}</p>}
               <p className="mt-1 text-[10px] text-gray-400">
@@ -426,39 +426,6 @@ export function ScheduleMeetupPage() {
               </p>
             </div>
           </div>
-
-          {/* Time Slot แนะนำ (08:00 – 20:00) */}
-          {date && (
-            <div className="mt-4">
-              <p className="text-xs font-bold text-ink-700 flex items-center gap-1.5">
-                <CalendarClock size={13} className="text-brand-500" /> เวลาที่แนะนำ
-              </p>
-              <p className="mb-2 mt-0.5 text-[11px] text-gray-400">{MEETUP_HOURS_TEXT}</p>
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                {TIME_SLOTS.map((t) => {
-                  const selected = time === t;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setTime(t);
-                        setErrors((prev) => ({ ...prev, time: null }));
-                      }}
-                      title={`เลือกเวลา ${t} น.`}
-                      className={`h-9 rounded-full border text-xs font-bold transition-colors ${
-                        selected
-                          ? 'border-[#f97316] bg-[#f97316] text-white'
-                          : 'border-gray-200 bg-white text-gray-700 hover:border-orange-300 hover:text-[#f97316]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* ─── แผนที่ ──────────────────────────────────────────── */}
