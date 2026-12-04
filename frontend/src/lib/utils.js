@@ -28,6 +28,13 @@ export function isValidStudentId(val) {
   return STUDENT_ID_REGEX.test(val.trim());
 }
 
+// รหัสผ่านผู้ใช้: อย่างน้อย 8 ตัวอักษร ไม่มีช่องว่าง และมีตัวอักษรพิมพ์เล็กกับพิมพ์ใหญ่ (ไม่ต้องมีตัวเลขหรืออักขระพิเศษ)
+export const USER_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])\S{8,}$/;
+
+export function isValidUserPassword(pw) {
+  return typeof pw === "string" && USER_PASSWORD_REGEX.test(pw);
+}
+
 export function scorePassword(pw) {
   let score = 0;
   if (pw.length >= 8) score++;

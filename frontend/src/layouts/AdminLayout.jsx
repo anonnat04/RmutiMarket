@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, ShoppingBag, Search, Package, Star,
-  ShieldCheck, LogOut, ShieldAlert, Store
+  ShieldCheck, LogOut, ShieldAlert, Store, History
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -35,6 +35,7 @@ export function AdminLayout() {
     { label: 'จัดการรีวิวสินค้า/ผู้ใช้', sub: 'Reviews', path: '/admin/reviews', icon: Star },
     { label: 'สถิติหมวดหมู่สินค้า', sub: 'Categories', path: '/admin/categories', icon: Package },
     { label: 'รายงานและแจ้งปัญหา', sub: 'Reports & Help', path: '/admin/disputes', icon: ShieldAlert },
+    { label: 'ประวัติการทำงานแอดมิน', sub: 'Audit Log', path: '/admin/audit-log', icon: History },
   ];
 
 

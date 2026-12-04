@@ -4,22 +4,7 @@ const { deleteConversations } = require("./chatController");
 const { formatUser, formatStatus, formatCategory, getStatusId } = require("../utils/statusHelper");
 const { resolveCategoryId } = require("../utils/categories");
 const { sendUserNotification } = require("../utils/notify");
-
-// Helper: บันทึกประวัติการทำงานของแอดมิน
-async function logAdminAction(adminId, action, targetType, targetId, details, ip) {
-  try {
-    await supabase.from("admin_audit_log").insert({
-      admin_id: adminId || null,
-      action,
-      target_type: targetType,
-      target_id: String(targetId),
-      details: typeof details === "object" ? details : { info: details },
-      ip_address: ip || null,
-    });
-  } catch (err) {
-    console.warn("[logAdminAction] error:", err.message);
-  }
-}
+const { logAdminAction } = require("../middleware/adminAuth");
 
 // ----------------------------------------------------------------
 // GET /api/admin/stats
@@ -909,26 +894,42 @@ async function deleteReview(req, res, next) {
 const reportCtrl = require("./reportController");
 const getReports = reportCtrl.getReports;
 const resolveReport = reportCtrl.resolveReport;
+const takeDownReportedItem = reportCtrl.takeDownReportedItem;
 
 // ----------------------------------------------------------------
 // GET /api/admin/audit-log
 // ----------------------------------------------------------------
 async function getAuditLog(req, res, next) {
   try {
-    const { page = 1, limit = 50 } = req.query;
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const { page = 1, limit = 50, action = "", targetType = "", q = "" } = req.query;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+    const offset = (pageNum - 1) * limitNum;
 
-    const { data, error, count } = await supabase
+    let query = supabase
       .from("admin_audit_log")
       .select(`
         id, admin_id, action, target_type, target_id, details, ip_address, created_at,
         admins(id, full_name, email)
-      `, { count: "exact" })
+      `, { count: "exact" });
+
+    if (action && action !== "all") {
+      query = query.eq("action", action);
+    }
+    if (targetType && targetType !== "all") {
+      query = query.eq("target_type", targetType);
+    }
+    if (q && q.trim()) {
+      const cleanQ = q.trim();
+      query = query.or(`action.ilike.%${cleanQ}%,target_type.ilike.%${cleanQ}%,target_id.ilike.%${cleanQ}%`);
+    }
+
+    const { data, error, count } = await query
       .order("created_at", { ascending: false })
-      .range(offset, offset + parseInt(limit) - 1);
+      .range(offset, offset + limitNum - 1);
 
     if (error) throw error;
-    res.json({ logs: data || [], total: count ?? (data?.length || 0) });
+    res.json({ logs: data || [], total: count ?? (data?.length || 0), page: pageNum, limit: limitNum });
   } catch (err) {
     next(err);
   }
@@ -1013,6 +1014,7 @@ async function triggerWeeklyRecovery(req, res, next) {
     const { force = true } = req.body || {};
     const { processWeeklySundayRecovery } = require("./meetupController");
     const result = await processWeeklySundayRecovery(Boolean(force));
+    await logAdminAction(req.admin?.id, "system.weekly_recovery", "system", "trust_score", { force: Boolean(force), result }, req.ip);
     res.json({ message: "ดำเนินการกู้คืนคะแนนประจำสัปดาห์เรียบร้อยแล้ว", result });
   } catch (err) {
     next(err);
@@ -1235,6 +1237,7 @@ module.exports = {
   deleteReview,
   getReports,
   resolveReport,
+  takeDownReportedItem,
   getAuditLog,
   getPendingVerifications,
   approveVerification,

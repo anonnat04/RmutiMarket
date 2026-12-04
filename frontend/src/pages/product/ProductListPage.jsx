@@ -15,12 +15,13 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   RotateCcw,
-  Check
+  Check,
+  Store
 } from "lucide-react";
 import { categories } from "@/constants/categories";
 import { ProductCard } from "@/components/product/ProductCard";
 import { EmptyState } from "@/components/common/EmptyState";
-import { fetchProducts } from "@/services/productService";
+import { fetchProducts, formatListing } from "@/services/productService";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { formatCurrency } from "@/utils/formatCurrency";
@@ -51,6 +52,7 @@ export function ProductListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSlug = searchParams.get("category") ?? "all";
   const q = searchParams.get("q") ?? "";
+  const onlyMine = searchParams.get("mine") === "1";
   const initialType = searchParams.get("type") === "wantToBuy" ? "wantToBuy" : "products";
 
   // เลือกว่าจะดู "สินค้า" หรือ "โพสต์ตามหาสินค้า"
@@ -107,26 +109,56 @@ export function ProductListPage() {
   }, [searchParams]);
 
   useEffect(() => {
+    if (onlyMine && !user) {
+      navigate("/login");
+      return;
+    }
     setLoading(true);
     const category = categories.find((c) => c.slug === activeSlug);
 
-    // 1. ดึงสินค้า (ไม่แสดงสินค้าที่ขายแล้ว และไม่แสดงสินค้าของตัวเอง)
-    const productPromise = fetchProducts({
-      includeSold: false,
-      categoryId: category?.id,
-      categorySlug: category && category.slug !== "all" ? category.slug : undefined,
-      categoryName: category && category.slug !== "all" ? category.name : undefined,
-      q,
-      condition: conditionFilter !== "all" ? conditionFilter : undefined,
-      sort: sortBy,
-      min_price: appliedMinPrice,
-      max_price: appliedMaxPrice,
-      excludeUserId: myId,
-      excludeUsername: myUsername,
-    });
+    // 1. ดึงสินค้า: ถ้าดูของตัวเองให้ดึงจาก getMyListings(), ถ้าดูตลาดทั่วไปให้ไม่แสดงสินค้าของตัวเองและที่ขายแล้ว
+    const productPromise = onlyMine
+      ? api
+          .getMyListings()
+          .then((res) => {
+            const needle = q.trim().toLowerCase();
+            return (res?.listings || []).map(formatListing).filter((p) => {
+              if (category && category.slug !== "all") {
+                const catSlug = `cat-${category.slug}`;
+                if (p.categoryId !== category.id && p.categoryId !== catSlug && p.categoryName !== category.name) {
+                  return false;
+                }
+              }
+              if (needle) {
+                const hay = `${p.title || ""} ${p.description || ""} ${p.categoryName || ""} ${p.price ?? ""}`.toLowerCase();
+                if (!hay.includes(needle)) return false;
+              }
+              if (appliedMinPrice !== null && p.price < appliedMinPrice) return false;
+              if (appliedMaxPrice !== null && p.price > appliedMaxPrice) return false;
+              return true;
+            });
+          })
+          .catch((err) => {
+            console.warn("Could not load my listings:", err);
+            return [];
+          })
+      : fetchProducts({
+          includeSold: false,
+          categoryId: category?.id,
+          categorySlug: category && category.slug !== "all" ? category.slug : undefined,
+          categoryName: category && category.slug !== "all" ? category.name : undefined,
+          q,
+          condition: conditionFilter !== "all" ? conditionFilter : undefined,
+          sort: sortBy,
+          min_price: appliedMinPrice,
+          max_price: appliedMaxPrice,
+          excludeUserId: myId,
+          excludeUsername: myUsername,
+        });
 
     // 2. ดึงโพสต์ตามหาสินค้า
     const wtbParams = {};
+    if (onlyMine) wtbParams.limit = 100;
     if (q) wtbParams.q = q;
     if (category && category.id !== "all" && category.id !== "cat-1") {
       wtbParams.category = category.slug || category.id;
@@ -137,54 +169,72 @@ export function ProductListPage() {
     });
 
     Promise.all([productPromise, wtbPromise]).then(([prods, wtbRes]) => {
-      const fetchedProducts = (prods || [])
-        .filter((p) => (
-          p.status !== "sold" && p.statusId !== 3 && p.status_id !== 3 &&
-          p.status !== "reserved" && p.statusId !== 2 && p.status_id !== 2 && !String(p.statusName).includes("จอง")
-        ));
+      const fetchedProducts = onlyMine
+        ? (prods || [])
+        : (prods || []).filter((p) => (
+            p.status !== "sold" && p.statusId !== 3 && p.status_id !== 3 &&
+            p.status !== "reserved" && p.statusId !== 2 && p.status_id !== 2 && !String(p.statusName).includes("จอง")
+          ));
       setProducts(fetchedProducts);
 
       // รวมโพสต์ตามหาจาก backend
       const dbList = (wtbRes?.posts || [])
-        .filter((p) => p.status_id === 1 || p.statusCode === "ACTIVE" || p.status === "active")
-        .map((p) => ({
-          id: p.id,
-          title: p.title,
-          description: p.description,
-          budget: p.budget_max || p.budget_min || 0,
-          categoryId: p.categories?.slug || (p.category_id ? `cat-${p.category_id}` : "others"),
-          categoryName: p.categories?.name || "ทั่วไป",
-          author: {
-            id: p.users?.id || p.buyer_id,
-            name: p.users?.display_name || p.users?.username || "สมาชิก RMUTI",
-            username: p.users?.username || null,
-            avatarUrl: p.users?.avatar_url || null,
-            trustScore: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
-            trust_score: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
-          },
-          createdAt: p.created_at,
-          status: p.wanted_post_status?.code?.toLowerCase() === "completed" ? "resolved" : "active",
-        }));
+        .filter((p) => (onlyMine ? true : p.status_id === 1 || p.statusCode === "ACTIVE" || p.status === "active"))
+        .map((p) => {
+          const statusCode = String(p.statusCode || p.status || p.wanted_post_status?.code || "").toLowerCase();
+          const mappedStatus =
+            statusCode === "cancelled" || p.status_id === 3
+              ? "cancelled"
+              : statusCode === "matched" || statusCode === "completed" || p.status_id === 2
+              ? "resolved"
+              : statusCode === "expired" || p.status_id === 4
+              ? "expired"
+              : "active";
+          return {
+            id: p.id,
+            buyer_id: p.buyer_id,
+            title: p.title,
+            description: p.description,
+            budget: p.budget_max || p.budget_min || 0,
+            categoryId: p.categories?.slug || (p.category_id ? `cat-${p.category_id}` : "others"),
+            categoryName: p.categories?.name || "ทั่วไป",
+            author: {
+              id: p.users?.id || p.buyer_id,
+              name: p.users?.display_name || p.users?.username || "สมาชิก RMUTI",
+              username: p.users?.username || null,
+              avatarUrl: p.users?.avatar_url || p.users?.profile_image_url || null,
+              trustScore: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
+              trust_score: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
+            },
+            createdAt: p.created_at,
+            status: mappedStatus,
+          };
+        });
 
       setWantToBuyPosts(dbList);
 
       // ถ้าค้นหาแล้วไม่พบสินค้า แต่พบโพสต์ตามหา และไม่ได้ระบุ type มาชัดเจน ให้สลับแท็บไปที่โพสต์ตามหาอัตโนมัติ
-      if (q && !searchParams.get("type") && fetchedProducts.length === 0 && dbList.length > 0) {
-        setActiveTab("wantToBuy");
+      if ((q || onlyMine) && !searchParams.get("type") && fetchedProducts.length === 0 && dbList.length > 0) {
+        const matchingPosts = onlyMine ? dbList.filter((p) => isMyPost(p)) : dbList;
+        if (matchingPosts.length > 0) {
+          setActiveTab("wantToBuy");
+        }
       }
 
       setLoading(false);
     });
-  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername]);
+  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername, onlyMine, user, navigate, isMyPost]);
 
   // รายการสินค้าที่จะแสดง: กรองสินค้าของตัวเอง, สภาพสินค้า (มือหนึ่ง/มือสอง), สินค้าที่ขายแล้ว, ผู้ขายที่ Trust Score < 50 ออก และเรียงตามเวลาที่ลงขายล่าสุด
   const displayedProducts = useMemo(() => {
     let list = products.filter((p) => {
-      // ไม่แสดงสินค้าของตัวเองในหน้าเลือกซื้อสินค้า
-      if (isMyProduct(p)) return false;
-      if (p.status === "sold" || p.statusId === 3 || p.status_id === 3) return false;
-      const sScore = p.seller?.trustScore ?? p.seller?.trust_score ?? p.users?.trust_score ?? 100;
-      if (sScore < 50) return false;
+      if (!onlyMine) {
+        // ไม่แสดงสินค้าของตัวเองในหน้าเลือกซื้อสินค้า
+        if (isMyProduct(p)) return false;
+        if (p.status === "sold" || p.statusId === 3 || p.status_id === 3) return false;
+        const sScore = p.seller?.trustScore ?? p.seller?.trust_score ?? p.users?.trust_score ?? 100;
+        if (sScore < 50) return false;
+      }
       if (conditionFilter === "new") {
         const isNew = p.condition === "new" || p.condition_id === 1 || String(p.conditionName).includes("หนึ่ง");
         if (!isNew) return false;
@@ -207,15 +257,19 @@ export function ProductListPage() {
     }
 
     return list;
-  }, [products, conditionFilter, sortBy, isMyProduct]);
+  }, [products, conditionFilter, sortBy, isMyProduct, onlyMine]);
 
-  // กรองและเรียงลำดับโพสต์ตามหาสินค้า: กรองโพสต์ของตัวเอง, โพสต์ที่ยกเลิก และผู้โพสต์ที่ Trust Score < 50 ออก
+  // กรองและเรียงลำดับโพสต์ตามหาสินค้า
   const sortedWantToBuyPosts = useMemo(() => {
     let list = wantToBuyPosts.filter((p) => {
-      if (isMyPost(p)) return false;
-      if (p.status === "cancelled") return false;
-      const bScore = p.author?.trustScore ?? p.author?.trust_score ?? 100;
-      if (bScore < 50) return false;
+      if (onlyMine) {
+        if (!isMyPost(p)) return false;
+      } else {
+        if (isMyPost(p)) return false;
+        if (p.status === "cancelled") return false;
+        const bScore = p.author?.trustScore ?? p.author?.trust_score ?? 100;
+        if (bScore < 50) return false;
+      }
       return true;
     });
 
@@ -235,7 +289,18 @@ export function ProductListPage() {
     }
 
     return list;
-  }, [wantToBuyPosts, sortBy, appliedMinPrice, appliedMaxPrice, isMyPost]);
+  }, [wantToBuyPosts, sortBy, appliedMinPrice, appliedMaxPrice, isMyPost, onlyMine]);
+
+  const handleToggleMine = () => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    if (onlyMine) next.delete("mine");
+    else next.set("mine", "1");
+    setSearchParams(next);
+  };
 
   // การกดใช้ช่วงราคา
   const handleApplyPriceFilter = (e) => {
@@ -270,24 +335,35 @@ export function ProductListPage() {
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-black text-ink-900 flex items-center gap-1.5 truncate">
               <PackageSearch size={19} className="text-brand-500 shrink-0" />
-              <span className="truncate">{q ? `ค้นหา "${q}"` : "ค้นหาสินค้า & โพสต์ตามหา"}</span>
+              <span className="truncate">
+                {onlyMine
+                  ? (q ? `ของฉัน: "${q}"` : "โพสต์ & สินค้าของฉัน")
+                  : (q ? `ค้นหา "${q}"` : "ค้นหาสินค้า & โพสต์ตามหา")}
+              </span>
             </h1>
             {!loading && (
               <p className="text-[11px] text-ink-500 truncate mt-0.5">
-                พบสินค้า {displayedProducts.length} รายการ · โพสต์ตามหา {sortedWantToBuyPosts.length} รายการ
+                {onlyMine
+                  ? `สินค้าที่ลงขาย ${displayedProducts.length} รายการ · โพสต์ตามหา ${sortedWantToBuyPosts.length} รายการ`
+                  : `พบสินค้า ${displayedProducts.length} รายการ · โพสต์ตามหา ${sortedWantToBuyPosts.length} รายการ`}
               </p>
             )}
           </div>
         </div>
 
-        {/* ปุ่มลัด โพสต์ตามหาของ */}
-        <Link
-          to="/want-to-buy/create"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-[#f95721] hover:bg-orange-100 transition-colors shadow-2xs whitespace-nowrap"
+        {/* ปุ่มดูโพสต์และสินค้าของตัวเองที่ลงขาย */}
+        <button
+          type="button"
+          onClick={handleToggleMine}
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors shadow-2xs whitespace-nowrap ${
+            onlyMine
+              ? "border-[#f95721] bg-[#f95721] text-white hover:bg-orange-600"
+              : "border-orange-200 bg-orange-50 text-[#f95721] hover:bg-orange-100"
+          }`}
         >
-          <Sparkles size={13} />
-          <span className="hidden xs:inline">โพสต์</span>ตามหาของ
-        </Link>
+          {onlyMine ? <X size={13} /> : <Store size={13} />}
+          <span>{onlyMine ? "ดูทั้งหมด" : "โพสต์ & สินค้าของฉัน"}</span>
+        </button>
       </div>
 
       {/* ─── ตัวเลือกเลือกค้นหา: สินค้าที่ลงขาย vs โพสต์ตามหาสินค้า ─── */}
@@ -589,20 +665,31 @@ export function ProductListPage() {
           ) : displayedProducts.length === 0 ? (
             <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center space-y-3">
               <EmptyState
-                title="ไม่พบสินค้าที่ตรงกับการค้นหา"
+                title={onlyMine ? "ไม่พบสินค้าที่คุณลงขาย" : "ไม่พบสินค้าที่ตรงกับการค้นหา"}
                 description={
-                  sortedWantToBuyPosts.length > 0
+                  onlyMine
+                    ? "คุณยังไม่ได้ลงขายสินค้า หรือไม่มีสินค้าที่ตรงกับตัวกรองนี้"
+                    : sortedWantToBuyPosts.length > 0
                     ? `แต่พบโพสต์ตามหาสินค้านี้อยู่ ${sortedWantToBuyPosts.length} รายการ ลองดูว่ามีของตรงกันไหม`
                     : "ลองเปลี่ยนคำค้นหา หรือปรับตัวเลือกช่วงราคาดูนะ"
                 }
               />
-              {sortedWantToBuyPosts.length > 0 && (
-                <button
-                  onClick={() => setActiveTab("wantToBuy")}
+              {onlyMine ? (
+                <Link
+                  to="/products/create"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 text-xs font-bold transition-colors shadow-xs"
                 >
-                  <Flame size={14} /> ดูโพสต์ตามหา ({sortedWantToBuyPosts.length} รายการ)
-                </button>
+                  <Store size={14} /> ลงขายสินค้าใหม่
+                </Link>
+              ) : (
+                sortedWantToBuyPosts.length > 0 && (
+                  <button
+                    onClick={() => setActiveTab("wantToBuy")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 text-xs font-bold transition-colors shadow-xs"
+                  >
+                    <Flame size={14} /> ดูโพสต์ตามหา ({sortedWantToBuyPosts.length} รายการ)
+                  </button>
+                )
               )}
             </div>
           ) : (
@@ -611,7 +698,7 @@ export function ProductListPage() {
                 const isReserved = p.status === "reserved";
                 return (
                   <div key={p.id} className="relative">
-                    <ProductCard product={p} />
+                    <ProductCard product={onlyMine ? { ...p, showStatus: true } : p} />
                     {isReserved && (
                       <div className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center">
                         <span className="rounded-full px-4 py-1.5 text-xs font-extrabold text-white shadow-lg bg-amber-500/90">
@@ -639,8 +726,12 @@ export function ProductListPage() {
           ) : sortedWantToBuyPosts.length === 0 ? (
             <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center space-y-3">
               <EmptyState
-                title="ไม่พบโพสต์ตามหาสินค้าที่ตรงกัน"
-                description="ยังไม่มีใครโพสต์ตามหาสินค้านี้ คุณสามารถเป็นคนแรกที่โพสต์ตามหาได้เลย"
+                title={onlyMine ? "ไม่พบโพสต์ตามหาสินค้าของคุณ" : "ไม่พบโพสต์ตามหาสินค้าที่ตรงกัน"}
+                description={
+                  onlyMine
+                    ? "คุณยังไม่ได้สร้างโพสต์ตามหาสินค้า หรือไม่มีโพสต์ที่ตรงกับตัวกรองนี้"
+                    : "ยังไม่มีใครโพสต์ตามหาสินค้านี้ คุณสามารถเป็นคนแรกที่โพสต์ตามหาได้เลย"
+                }
               />
               <Link
                 to="/want-to-buy/create"
@@ -651,18 +742,35 @@ export function ProductListPage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {sortedWantToBuyPosts.map((item) => (
+              {sortedWantToBuyPosts.map((item) => {
+                const isOwnPost = onlyMine || isMyPost(item);
+                const wtbStatusBadge =
+                  item.status === "resolved"
+                    ? { label: "ได้ของแล้ว", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+                    : item.status === "cancelled"
+                    ? { label: "ยกเลิกแล้ว", cls: "bg-red-50 text-red-600 border-red-200" }
+                    : item.status === "expired"
+                    ? { label: "หมดอายุ", cls: "bg-amber-50 text-amber-700 border-amber-200" }
+                    : { label: "กำลังตามหา", cls: "bg-orange-50 text-orange-700 border-orange-200" };
+                return (
                 <div
                   key={item.id}
                   className="flex flex-col justify-between rounded-2xl border border-surface-border bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div>
-                    {/* Category & Time */}
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-100 px-2.5 py-0.5 text-xs font-bold text-brand-600">
-                        {item.categoryName}
-                      </span>
-                      <span className="flex items-center gap-1 text-[11px] text-ink-400">
+                    {/* Category, Status & Time */}
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-100 px-2.5 py-0.5 text-xs font-bold text-brand-600">
+                          {item.categoryName}
+                        </span>
+                        {onlyMine && (
+                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${wtbStatusBadge.cls}`}>
+                            {wtbStatusBadge.label}
+                          </span>
+                        )}
+                      </div>
+                      <span className="flex items-center gap-1 text-[11px] text-ink-400 shrink-0">
                         <Clock size={11} />
                         {timeAgo(item.createdAt)}
                       </span>
@@ -711,24 +819,36 @@ export function ProductListPage() {
 
                     {/* Actions */}
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => navigate(`/chat?partnerId=${item.author?.id}`)}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 py-2 text-xs font-bold text-brand-700 hover:bg-brand-100 transition-colors"
-                      >
-                        <MessageCircle size={14} /> ทักไปเสนอขาย
-                      </button>
-                      {item.author?.id && (
+                      {isOwnPost ? (
                         <Link
-                          to={`/profile/${item.author.id}`}
-                          className="flex items-center justify-center rounded-xl border border-surface-border bg-white px-3 py-2 text-xs font-bold text-ink-700 hover:bg-gray-50 hover:text-brand-600 transition-colors shadow-2xs"
+                          to="/my-want-to-buy"
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 py-2 text-xs font-bold text-brand-700 hover:bg-brand-100 transition-colors"
                         >
-                          ดูโปรไฟล์
+                          จัดการโพสต์ของฉัน
                         </Link>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => navigate(`/chat?partnerId=${item.author?.id}`)}
+                            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 py-2 text-xs font-bold text-brand-700 hover:bg-brand-100 transition-colors"
+                          >
+                            <MessageCircle size={14} /> ทักไปเสนอขาย
+                          </button>
+                          {item.author?.id && (
+                            <Link
+                              to={`/profile/${item.author.id}`}
+                              className="flex items-center justify-center rounded-xl border border-surface-border bg-white px-3 py-2 text-xs font-bold text-ink-700 hover:bg-gray-50 hover:text-brand-600 transition-colors shadow-2xs"
+                            >
+                              ดูโปรไฟล์
+                            </Link>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

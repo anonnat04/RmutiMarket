@@ -83,7 +83,7 @@ export function AdminDisputesPage() {
 
     setActionLoadingId(report.id);
     try {
-      await api.takeDownReportedItem(report.id, {
+      await api.adminTakeDownReportedItem(token, report.id, {
         reason: report.category || 'ละเมิดข้อกำหนดความปลอดภัยของมหาวิทยาลัย',
       });
       alert(`ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);

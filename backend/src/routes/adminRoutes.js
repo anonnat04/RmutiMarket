@@ -47,6 +47,7 @@ router.delete("/reviews/:id", adminController.deleteReview);
 router.get("/reports", adminController.getReports);
 router.post("/reports/:id/resolve", adminController.resolveReport);
 router.patch("/reports/:id/resolve", adminController.resolveReport);
+router.post("/reports/:id/take-down", adminController.takeDownReportedItem);
 router.get("/support-tickets", supportController.getAdminTickets);
 router.patch("/support-tickets/:id/resolve", supportController.resolveAdminTicket);
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { ChevronRight, User, CreditCard, Mail, Building2, BookOpen, Phone, AtSign } from "lucide-react";
 import { Eyebrow, Field, TextInput, PasswordInput, PasswordMeter, Select, Stepper, PrimaryButton } from "../ui";
-import { scorePassword, UNIVERSITY_EMAIL_REGEX, formatStudentId, isValidStudentId } from "../../lib/utils";
+import { isValidUserPassword, UNIVERSITY_EMAIL_REGEX, formatStudentId, isValidStudentId } from "../../lib/utils";
 import { api } from "../../lib/api";
 import { TermsModal } from "./TermsModal";
 
@@ -95,7 +95,7 @@ export default function RegisterView({ goTo }) {
         }
       }
       if (k === "password") {
-        if (/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,}$/.test(val) && scorePassword(val) >= 2) {
+        if (isValidUserPassword(val)) {
           delete nextErrors.password;
         }
       }
@@ -185,10 +185,9 @@ export default function RegisterView({ goTo }) {
     if (!form.facultyId) e.faculty = "กรุณาเลือกคณะ";
     if (!form.majorId) e.major = "กรุณาเลือกสาขา";
     if (!/^0\d{8,9}$/.test(form.phone)) e.phone = "กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง";
-    // รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร, มีอย่างน้อยหนึ่งตัวอักษรและหนึ่งตัวเลข, ไม่มีช่องว่าง, และระดับความปลอดภัยอย่างน้อย 2
-    const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,}$/;
-    if (!passwordPattern.test(form.password) || scorePassword(form.password) < 2) {
-      e.password = "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร, มีตัวอักษรและตัวเลข, และปลอดภัยพอ";
+    // รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร, มีตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่, ไม่มีช่องว่าง (ไม่ต้องมีตัวเลขหรืออักขระพิเศษ)
+    if (!isValidUserPassword(form.password)) {
+      e.password = "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร และมีตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่";
     }
     if (form.confirm !== form.password) e.confirm = "รหัสผ่านไม่ตรงกัน";
     if (!form.terms) e.terms = "กรุณายอมรับข้อกำหนดการใช้งานก่อนสมัคร";

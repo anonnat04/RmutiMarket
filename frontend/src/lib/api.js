@@ -393,4 +393,15 @@ export const api = {
     request(`/api/admin/support-tickets/${id}/resolve`, { method: "PATCH", token, body: data }),
   adminResolveReport: (token, id, data) =>
     request(`/api/admin/reports/${id}/resolve`, { method: "PATCH", token, body: data }),
+  adminTakeDownReportedItem: (token, id, data = {}) =>
+    request(`/api/admin/reports/${id}/take-down`, { method: "POST", token, body: data }),
+  adminGetAuditLog: (token, { page = 1, limit = 30, action = "", targetType = "", q = "" } = {}) => {
+    const qs = new URLSearchParams();
+    qs.set("page", page);
+    qs.set("limit", limit);
+    if (action) qs.set("action", action);
+    if (targetType) qs.set("targetType", targetType);
+    if (q) qs.set("q", q);
+    return request(`/api/admin/audit-log?${qs.toString()}`, { token });
+  },
 };

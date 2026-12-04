@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Eyebrow, Field, PasswordInput, PasswordMeter, PrimaryButton } from "../ui";
-import { scorePassword } from "../../lib/utils";
+import { isValidUserPassword } from "../../lib/utils";
 import { api } from "../../lib/api";
 
 export default function ResetView({ ctx, goTo }) {
@@ -14,7 +14,7 @@ export default function ResetView({ ctx, goTo }) {
   const submit = async (e) => {
     e.preventDefault();
     const e2 = {};
-    if (scorePassword(pw) < 2) e2.pw = "รหัสผ่านยังไม่ปลอดภัยพอ อย่างน้อย 8 ตัวอักษรผสมกัน";
+    if (!isValidUserPassword(pw)) e2.pw = "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร และมีตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่";
     if (confirm !== pw) e2.confirm = "รหัสผ่านไม่ตรงกัน";
     setErrors(e2);
     if (Object.keys(e2).length) return;

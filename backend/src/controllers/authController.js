@@ -24,6 +24,7 @@ const {
 } = require("../utils/validators");
 const { logErrorToTerminal } = require("../middleware/errorHandler");
 const { formatUser } = require("../utils/statusHelper");
+const { logAdminAction } = require("../middleware/adminAuth");
 
 // ----------------------------------------------------------------
 // Helpers
@@ -74,17 +75,6 @@ async function issueOtp(email, userId, purpose) {
     max_attempts: OTP_MAX_ATTEMPTS,
   });
   await sendOtpEmail(email, code, purpose);
-}
-
-async function logAdminAction(adminId, action, targetType, targetId, details, ip) {
-  await supabase.from("admin_audit_log").insert({
-    admin_id: adminId,
-    action,
-    target_type: targetType,
-    target_id: String(targetId),
-    details,
-    ip_address: ip,
-  });
 }
 
 // ----------------------------------------------------------------
@@ -159,7 +149,7 @@ async function register(req, res, next) {
       return res.status(400).json({ error: "การตรวจสอบความปลอดภัย (Captcha) ไม่สำเร็จ กรุณาลองใหม่" });
 
     if (!isStrongUserPassword(password))
-      return res.status(400).json({ error: "รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษรและประกอบด้วยตัวอักษรและตัวเลข" });
+      return res.status(400).json({ error: "รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร และประกอบด้วยตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่" });
 
     const cleanStudentId = (studentId || "").trim();
     if (!isValidStudentId(cleanStudentId))
@@ -541,7 +531,7 @@ async function resetPassword(req, res, next) {
   try {
     if (!token) return res.status(400).json({ error: "ต้องใช้โทเคนที่ได้จากการยืนยัน OTP" });
     if (!isStrongUserPassword(newPassword))
-      return res.status(400).json({ error: "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 8 ตัวอักษรและประกอบด้วยตัวอักษรและตัวเลข" });
+      return res.status(400).json({ error: "รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 8 ตัวอักษร และประกอบด้วยตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่" });
 
     let userId = null;
 

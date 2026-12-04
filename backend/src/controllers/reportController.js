@@ -1,6 +1,7 @@
 const { supabase } = require("../config/db");
 const { deleteConversations } = require("./chatController");
 const { formatUser } = require("../utils/statusHelper");
+const { logAdminAction } = require("../middleware/adminAuth");
 
 // ----------------------------------------------------------------
 // POST /api/reports — ผู้ใช้รายงานสินค้าหรือโพสต์ตามหาที่ไม่เหมาะสม
@@ -144,7 +145,7 @@ async function resolveReport(req, res, next) {
 
     const finalStatus = (status === "resolved" || status === "dismissed") ? status : "resolved";
 
-    const { error: repErr } = await supabase
+    const { data: updated, error: repErr } = await supabase
       .from("reports")
       .update({
         status: finalStatus,
@@ -152,9 +153,27 @@ async function resolveReport(req, res, next) {
         resolved_by: resolvedBy,
         resolved_at: now,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id, target_type, target_id, target_title")
+      .maybeSingle();
 
     if (repErr) throw repErr;
+    if (!updated) return res.status(404).json({ error: "ไม่พบข้อมูลรายงาน" });
+
+    await logAdminAction(
+      req.admin?.id,
+      "report.resolve",
+      "report",
+      id,
+      {
+        status: finalStatus,
+        adminNote,
+        targetType: updated.target_type,
+        targetId: updated.target_id,
+        targetTitle: updated.target_title,
+      },
+      req.ip
+    );
 
     res.json({ message: "อัปเดตสถานะรายงานเรียบร้อยแล้ว" });
   } catch (err) {
@@ -202,9 +221,19 @@ async function takeDownReportedItem(req, res, next) {
       .update({
         status: "resolved",
         admin_note: `ปลด/ลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบแล้ว (เหตุผล: ${reason})`,
+        resolved_by: req.admin?.id || null,
         resolved_at: new Date().toISOString(),
       })
       .eq("id", id);
+
+    await logAdminAction(
+      req.admin?.id,
+      "report.take_down",
+      target_type || "report",
+      target_id || id,
+      { reportId: id, targetTitle: rep.target_title, reason },
+      req.ip
+    );
 
     res.json({ message: `ปลดและลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบเรียบร้อยแล้ว` });
   } catch (err) {

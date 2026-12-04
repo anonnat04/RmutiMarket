@@ -18,10 +18,16 @@ function isEmailDomainAllowed(email, allowedDomains = ["rmuti.ac.th", "korat.rmu
 }
 
 /**
- * Standard user password policy (>= 8 chars, at least 1 letter and 1 digit)
+ * Standard user password policy (>= 8 chars, at least 1 lowercase and 1 uppercase letter, no whitespace)
  */
 function isStrongUserPassword(pwd) {
-  return typeof pwd === "string" && pwd.length >= 8 && /[a-zA-Z]/.test(pwd) && /[0-9]/.test(pwd);
+  return (
+    typeof pwd === "string" &&
+    pwd.length >= 8 &&
+    !/\s/.test(pwd) &&
+    /[a-z]/.test(pwd) &&
+    /[A-Z]/.test(pwd)
+  );
 }
 
 /**

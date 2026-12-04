@@ -64,14 +64,23 @@ function requireSuperAdmin(req, res, next) {
  */
 async function logAdminAction(adminId, action, targetType, targetId, details, ip) {
   try {
-    await supabase.from("admin_audit_log").insert({
-      admin_id: adminId,
+    const formattedDetails =
+      details && typeof details === "object"
+        ? details
+        : details != null
+        ? { info: details }
+        : {};
+    const { error } = await supabase.from("admin_audit_log").insert({
+      admin_id: adminId || null,
       action,
       target_type: targetType || null,
-      target_id: targetId ? String(targetId) : null,
-      details: details || null,
-      ip_address: ip,
+      target_id: targetId != null ? String(targetId) : null,
+      details: formattedDetails,
+      ip_address: ip || null,
     });
+    if (error) {
+      console.warn("[logAdminAction] insert error:", error.message);
+    }
   } catch (err) {
     console.error("[logAdminAction error]", err.message);
   }

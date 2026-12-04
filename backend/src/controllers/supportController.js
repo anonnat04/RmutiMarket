@@ -1,4 +1,5 @@
 const { supabase } = require('../config/db');
+const { logAdminAction } = require('../middleware/adminAuth');
 
 function normalizeStatus(code, name) {
   const value = `${code || ''} ${name || ''}`.toLowerCase();
@@ -130,10 +131,20 @@ exports.resolveAdminTicket = async (req, res, next) => {
       .from('support_tickets')
       .update(update)
       .eq('id', req.params.id)
-      .select('id')
+      .select('id, subject')
       .maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'ไม่พบรายการแจ้งปัญหา' });
+
+    await logAdminAction(
+      req.admin?.id,
+      'support_ticket.resolve',
+      'support_ticket',
+      req.params.id,
+      { status: finalStatus, subject: data.subject },
+      req.ip
+    );
+
     res.json({ success: true, message: 'อัปเดตสถานะรายการแจ้งปัญหาแล้ว' });
   } catch (error) {
     next(error);
