@@ -74,14 +74,14 @@ export function HeroBanner() {
             />
 
             {/* CTA Button overlay */}
-            <div className="absolute bottom-[6%] left-[6%] z-10">
+            <div className="absolute bottom-[7%] left-[5%] z-10">
               <Link
                 to={slide.link}
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand-500 px-3.5 py-1.5 sm:px-5 sm:py-2 text-xs sm:text-sm font-bold text-white shadow-lg hover:bg-brand-600 hover:shadow-xl transition-all active:scale-95"
-                style={{ boxShadow: '0 4px 20px rgba(249,115,22,0.45)' }}
+                className="inline-flex items-center gap-1 rounded-full bg-brand-500 px-2.5 py-1 sm:px-4 sm:py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-md hover:bg-brand-600 hover:shadow-lg transition-all active:scale-95"
+                style={{ boxShadow: '0 3px 14px rgba(249,115,22,0.4)' }}
               >
                 <span>{slide.ctaText}</span>
-                <ChevronRight className="w-4 h-4 stroke-[3]" />
+                <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.5]" />
               </Link>
             </div>
           </div>
@@ -94,32 +94,35 @@ export function HeroBanner() {
           <button
             type="button"
             onClick={prev}
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow-md hover:bg-white hover:text-brand-500 transition-all opacity-0 group-hover:opacity-100"
+            aria-label="สไลด์ก่อนหน้า"
+            className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow-md hover:bg-white hover:text-brand-500 transition-all opacity-0 group-hover:opacity-100"
           >
-            <ChevronLeft size={20} />
+            <ChevronLeft size={16} />
           </button>
           <button
             type="button"
             onClick={next}
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow-md hover:bg-white hover:text-brand-500 transition-all opacity-0 group-hover:opacity-100"
+            aria-label="สไลด์ถัดไป"
+            className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow-md hover:bg-white hover:text-brand-500 transition-all opacity-0 group-hover:opacity-100"
           >
-            <ChevronRight size={20} />
+            <ChevronRight size={16} />
           </button>
         </>
       )}
 
       {/* Dot Indicators */}
       {slides.length > 1 && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+        <div className="absolute bottom-2 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5">
           {slides.map((_, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => setCurrent(idx)}
+              aria-label={`ไปยังสไลด์ที่ ${idx + 1}`}
               className={`rounded-full transition-all duration-300 ${
                 idx === current
-                  ? 'w-6 h-2.5 bg-brand-500'
-                  : 'w-2.5 h-2.5 bg-white/70 hover:bg-white'
+                  ? 'w-4 h-1.5 sm:w-5 sm:h-2 bg-brand-500'
+                  : 'w-1.5 h-1.5 sm:w-2 sm:h-2 bg-white/75 hover:bg-white'
               }`}
             />
           ))}
