@@ -37,6 +37,7 @@ import { AdminReviewsPage } from '@/pages/admin/AdminReviewsPage';
 import { AdminCategoriesPage } from '@/pages/admin/AdminCategoriesPage';
 import { AdminDisputesPage } from '@/pages/admin/AdminDisputesPage';
 import { AdminAuditLogPage } from '@/pages/admin/AdminAuditLogPage';
+import { AdminTopSellersPage } from '@/pages/admin/AdminTopSellersPage';
 import { MyScorePage } from '@/pages/profile/MyScorePage';
 import { MyReportsPage } from '@/pages/profile/MyReportsPage';
 export function AppRoutes() {
@@ -94,6 +95,7 @@ export function AppRoutes() {
         <Route path="categories" element={<AdminCategoriesPage />} />
         <Route path="disputes" element={<AdminDisputesPage />} />
         <Route path="audit-log" element={<AdminAuditLogPage />} />
+        <Route path="top-sellers" element={<AdminTopSellersPage />} />
       </Route>
 
       {/* Catch-all */}

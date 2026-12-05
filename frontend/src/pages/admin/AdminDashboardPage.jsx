@@ -367,7 +367,7 @@ export function AdminDashboardPage() {
               icon={<Trophy size={18} className="text-yellow-500" />}
               iconCls="bg-yellow-50"
               title="ผู้ขายที่มีจำนวนการขายสูงสุด"
-              to="/admin/users"
+              to="/admin/top-sellers"
             >
               <TopSellers items={data?.topSellers} />
             </Panel>

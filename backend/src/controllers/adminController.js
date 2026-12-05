@@ -58,7 +58,8 @@ async function getStats(req, res, next) {
 // ----------------------------------------------------------------
 async function getSellerLeaderboard(req, res, next) {
   try {
-    const { limit = 20 } = req.query;
+    const { limit = 50, includeZero = "false" } = req.query;
+    const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
 
     const completedStatusId = getStatusId("transaction_status", "COMPLETED") || 3;
 
@@ -70,31 +71,46 @@ async function getSellerLeaderboard(req, res, next) {
 
     const { data: users, error: uErr } = await supabase
       .from("users")
-      .select("id, full_name, username, trust_score, status, faculties(name)")
+      .select("id, full_name, username, avatar_url, profile_image_url, trust_score, status, faculties(name)")
       .neq("role", "admin");
     if (uErr) throw uErr;
 
     const salesMap = {};
+    let totalDeals = 0;
+    let totalRevenue = 0;
     (txns || []).forEach((t) => {
+      const price = Number(t.products?.price) || 0;
       if (!salesMap[t.seller_id]) salesMap[t.seller_id] = { dealCount: 0, revenue: 0 };
       salesMap[t.seller_id].dealCount += 1;
-      salesMap[t.seller_id].revenue += Number(t.products?.price) || 0;
+      salesMap[t.seller_id].revenue += price;
+      totalDeals += 1;
+      totalRevenue += price;
     });
 
-    const leaderboard = (users || [])
-      .map((u) => ({
-        id: u.id,
-        name: u.full_name || u.username,
-        faculty: u.faculties?.name || "",
-        trustScore: u.trust_score ?? 100,
-        status: u.status,
-        dealCount: salesMap[u.id]?.dealCount || 0,
-        revenue: salesMap[u.id]?.revenue || 0,
-      }))
-      .sort((a, b) => b.dealCount - a.dealCount || b.revenue - a.revenue)
-      .slice(0, parseInt(limit));
+    const mapped = (users || []).map((u) => ({
+      id: u.id,
+      name: u.full_name || u.username,
+      username: u.username || null,
+      avatar: u.avatar_url || u.profile_image_url || null,
+      faculty: u.faculties?.name || "",
+      trustScore: u.trust_score ?? 100,
+      status: u.status,
+      dealCount: salesMap[u.id]?.dealCount || 0,
+      revenue: salesMap[u.id]?.revenue || 0,
+    }));
 
-    res.json({ topSellers: leaderboard });
+    const withSales = mapped.filter((u) => u.dealCount > 0);
+    const baseList = includeZero === "true" ? mapped : withSales;
+    const leaderboard = baseList
+      .sort((a, b) => b.dealCount - a.dealCount || b.revenue - a.revenue)
+      .slice(0, limitNum);
+
+    res.json({
+      topSellers: leaderboard,
+      totalDeals,
+      totalRevenue,
+      totalSellers: withSales.length,
+    });
   } catch (err) {
     next(err);
   }

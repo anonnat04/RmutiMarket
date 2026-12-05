@@ -384,6 +384,8 @@ export const api = {
     request(`/api/admin/reviews/${id}`, { method: "DELETE", token, body: { reason } }),
 
   adminDashboard: (token) => request("/api/admin/dashboard", { token }),
+  adminGetSellerStats: (token, limit = 100) =>
+    request(`/api/admin/seller-stats?limit=${limit}`, { token }),
   adminGetReports: (token, params = {}) => {
     const qs = new URLSearchParams(params);
     return request(`/api/admin/reports${qs.toString() ? `?${qs.toString()}` : ""}`, { token });
