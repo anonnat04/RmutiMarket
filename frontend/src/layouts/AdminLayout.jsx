@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import logoImg from '@/assets/logo.png';
 
 export function AdminLayout() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -45,9 +46,13 @@ export function AdminLayout() {
       {/* Top Admin Bar */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 md:px-6 shadow-sm">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500 font-extrabold text-white text-lg shadow-sm">
-            R
-          </span>
+          <Link to="/admin" className="flex shrink-0 items-center">
+            <img
+              src={logoImg}
+              alt="RmutiMarket"
+              className="h-10 w-auto object-contain"
+            />
+          </Link>
           <div>
             <span className="font-extrabold text-base tracking-tight text-gray-900">RmutiMarket</span>
             <span className="ml-2 text-[10px] bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full border border-orange-200 font-bold">
