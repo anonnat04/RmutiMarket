@@ -18,7 +18,7 @@ function getMailjetClient() {
  */
 function parseSender() {
   const email = process.env.MAILJET_SENDER_EMAIL || process.env.MAILJET_FROM_EMAIL || "noreply@campusmarket.rmuti.ac.th";
-  const name = process.env.MAILJET_SENDER_NAME || process.env.MAILJET_FROM_NAME || "RMUTI Campus Market";
+  const name = process.env.MAILJET_SENDER_NAME || process.env.MAILJET_FROM_NAME || "RmutiMarket";
   return { name, email };
 }
 

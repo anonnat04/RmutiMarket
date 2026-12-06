@@ -83,10 +83,10 @@ export function AdminDisputesPage() {
 
     setActionLoadingId(report.id);
     try {
-      await api.adminTakeDownReportedItem(token, report.id, {
+      const res = await api.adminTakeDownReportedItem(token, report.id, {
         reason: report.category || 'ละเมิดข้อกำหนดความปลอดภัยของมหาวิทยาลัย',
       });
-      alert(`ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);
+      alert(res?.message || `ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);
       fetchReports();
     } catch (err) {
       alert(`เกิดข้อผิดพลาดในการปลด: ${err?.message || 'โปรดลองอีกครั้ง'}`);
@@ -506,14 +506,15 @@ export function AdminDisputesPage() {
       )}
 
       <ConfirmDialog
-        isOpen={!!takeDownReport}
+        open={!!takeDownReport}
         title={`ยืนยันการปลดและลบ${(takeDownReport?.target_type || takeDownReport?.type) === 'wanted_post' ? 'โพสต์ตามหา' : 'สินค้า'}`}
-        message={`ต้องการปลดและลบ "${takeDownReport?.target_title || takeDownReport?.targetTitle || takeDownReport?.target_id}" ออกจากระบบทันทีใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้`}
-        confirmText="ปลดและลบรายการ"
-        cancelText="ยกเลิก"
+        description={`ต้องการปลดและลบ "${takeDownReport?.target_title || takeDownReport?.targetTitle || takeDownReport?.target_id}" ออกจากระบบทันทีใช่หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้`}
+        confirmLabel="ปลดและลบรายการ"
+        cancelLabel="ยกเลิก"
         variant="danger"
+        loading={actionLoadingId !== null}
         onConfirm={confirmTakeDown}
-        onCancel={() => setTakeDownReport(null)}
+        onClose={() => setTakeDownReport(null)}
       />
     </div>
   );

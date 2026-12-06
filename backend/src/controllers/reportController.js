@@ -2,6 +2,7 @@ const { supabase } = require("../config/db");
 const { deleteConversations } = require("./chatController");
 const { formatUser } = require("../utils/statusHelper");
 const { logAdminAction } = require("../middleware/adminAuth");
+const { sendUserNotification } = require("../utils/notify");
 
 // ----------------------------------------------------------------
 // POST /api/reports — ผู้ใช้รายงานสินค้าหรือโพสต์ตามหาที่ไม่เหมาะสม
@@ -200,42 +201,103 @@ async function takeDownReportedItem(req, res, next) {
     }
 
     const { target_type, target_id } = rep;
+    let wasHiddenInstead = false;
+    let ownerId = rep.target_user_id || null;
+    let itemTitle = rep.target_title || "";
 
     if (target_type === "product") {
-      const prodId = parseInt(target_id);
-      // ค้นหาและลบห้องแชท
-      const { data: convs } = await supabase.from("conversations").select("id").eq("product_id", prodId);
-      if (convs && convs.length > 0) {
-        await deleteConversations(convs.map((c) => c.id));
+      const prodId = parseInt(target_id, 10);
+      if (!isNaN(prodId)) {
+        const { data: targetProd } = await supabase
+          .from("products")
+          .select("id, title, seller_id")
+          .eq("id", prodId)
+          .maybeSingle();
+
+        if (targetProd) {
+          ownerId = ownerId || targetProd.seller_id;
+          itemTitle = itemTitle || targetProd.title;
+
+          // ค้นหาและลบห้องแชท
+          const { data: convs } = await supabase.from("conversations").select("id").eq("product_id", prodId);
+          if (convs && convs.length > 0) {
+            await deleteConversations(convs.map((c) => c.id));
+          }
+          await supabase.from("wishlists").delete().eq("listing_id", prodId);
+          await supabase.from("product_images").delete().eq("product_id", prodId);
+
+          const { error: delProdErr } = await supabase.from("products").delete().eq("id", prodId);
+          if (delProdErr) {
+            // กรณีมีประวัติธุรกรรม (FK constraint) → ซ่อนประกาศถาวร (status_id = 4) แทน
+            await supabase.from("product_status").upsert({ id: 4, name: "ถูกซ่อนโดยแอดมิน" });
+            const { error: hideErr } = await supabase
+              .from("products")
+              .update({ status_id: 4, updated_at: new Date().toISOString() })
+              .eq("id", prodId);
+            if (hideErr) throw delProdErr;
+            wasHiddenInstead = true;
+          }
+        }
       }
-      await supabase.from("wishlists").delete().eq("listing_id", prodId);
-      await supabase.from("product_images").delete().eq("product_id", prodId);
-      await supabase.from("products").delete().eq("id", prodId);
     } else if (target_type === "wanted_post") {
-      await supabase.from("wanted_posts").delete().eq("id", parseInt(target_id));
+      const postId = parseInt(target_id, 10);
+      if (!isNaN(postId)) {
+        const { data: targetPost } = await supabase
+          .from("wanted_posts")
+          .select("id, title, buyer_id")
+          .eq("id", postId)
+          .maybeSingle();
+
+        if (targetPost) {
+          ownerId = ownerId || targetPost.buyer_id;
+          itemTitle = itemTitle || targetPost.title;
+          const { error: delPostErr } = await supabase.from("wanted_posts").delete().eq("id", postId);
+          if (delPostErr) throw delPostErr;
+        }
+      }
     }
 
+    const actionNote = wasHiddenInstead
+      ? `ซ่อนสินค้าถาวรออกจากตลาดแล้ว (เหตุผล: ${reason})`
+      : `ปลด/ลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบแล้ว (เหตุผล: ${reason})`;
+
     // Mark report as resolved
-    await supabase
+    const { error: updRepErr } = await supabase
       .from("reports")
       .update({
         status: "resolved",
-        admin_note: `ปลด/ลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบแล้ว (เหตุผล: ${reason})`,
+        admin_note: actionNote,
         resolved_by: req.admin?.id || null,
         resolved_at: new Date().toISOString(),
       })
       .eq("id", id);
+    if (updRepErr) throw updRepErr;
+
+    if (ownerId) {
+      await sendUserNotification({
+        userId: ownerId,
+        type: target_type === "product" ? "product" : "system",
+        title: target_type === "product" ? "ประกาศสินค้าของคุณถูกดำเนินการโดยผู้ดูแลระบบ" : "โพสต์ตามหาสินค้าของคุณถูกลบโดยผู้ดูแลระบบ",
+        message: `${target_type === "product" ? "ประกาศ" : "โพสต์"} "${itemTitle}" ${wasHiddenInstead ? "ถูกซ่อนออกจากตลาดถาวร" : "ถูกลบออกจากระบบ"} เนื่องจาก: ${reason}`,
+        referenceType: target_type,
+        referenceId: parseInt(target_id, 10) || null,
+      }).catch(() => {});
+    }
 
     await logAdminAction(
       req.admin?.id,
-      "report.take_down",
+      wasHiddenInstead ? "report.hide_permanent" : "report.take_down",
       target_type || "report",
       target_id || id,
-      { reportId: id, targetTitle: rep.target_title, reason },
+      { reportId: id, targetTitle: itemTitle, reason },
       req.ip
     );
 
-    res.json({ message: `ปลดและลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบเรียบร้อยแล้ว` });
+    res.json({
+      message: wasHiddenInstead
+        ? "สินค้ามีประวัติธุรกรรม จึงซ่อนออกจากตลาดถาวรและอัปเดตรายงานเรียบร้อยแล้ว"
+        : `ปลดและลบ${target_type === "product" ? "สินค้า" : "โพสต์"}ออกจากระบบเรียบร้อยแล้ว`,
+    });
   } catch (err) {
     next(err);
   }
