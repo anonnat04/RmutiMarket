@@ -395,8 +395,16 @@ export const api = {
     request(`/api/admin/support-tickets/${id}/resolve`, { method: "PATCH", token, body: data }),
   adminResolveReport: (token, id, data) =>
     request(`/api/admin/reports/${id}/resolve`, { method: "PATCH", token, body: data }),
-  adminTakeDownReportedItem: (token, id, data = {}) =>
-    request(`/api/admin/reports/${id}/take-down`, { method: "POST", token, body: data }),
+  adminTakeDownReportedItem: async (token, id, data = {}) => {
+    try {
+      return await request(`/api/admin/reports/${id}/take-down`, { method: "POST", token, body: data });
+    } catch (err) {
+      if (err?.status === 404) {
+        return request(`/api/reports/${id}/take-down`, { method: "POST", token, body: data });
+      }
+      throw err;
+    }
+  },
   adminGetAuditLog: (token, { page = 1, limit = 30, action = "", targetType = "", q = "" } = {}) => {
     const qs = new URLSearchParams();
     qs.set("page", page);
