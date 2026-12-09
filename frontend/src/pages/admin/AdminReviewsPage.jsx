@@ -158,7 +158,7 @@ export function AdminReviewsPage() {
       )}
 
       {userFilter && (
-        <div className="flex items-center justify-between rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-blue-50 border border-blue-200 p-3 text-xs text-blue-700">
           <span>กำลังกรองเฉพาะรีวิวของผู้ใช้ ID: <strong>{userFilter}</strong></span>
           <button
             onClick={() => {
@@ -202,7 +202,73 @@ export function AdminReviewsPage() {
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading && !reviews.length && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            <Loader2 size={16} className="inline animate-spin mr-2" /> กำลังโหลดข้อมูลรีวิว...
+          </div>
+        )}
+        {!loading && !reviews.length && !err && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            ไม่พบรีวิวในระบบ
+          </div>
+        )}
+        {reviews.map((r) => (
+          <div key={r.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <Stars rating={r.rating} />
+              <span className="text-[11px] text-gray-400">{fmtDate(r.created_at)}</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 rounded-xl bg-gray-50 p-3">
+              <UserCard
+                name={r.reviewer_name}
+                email={r.reviewer_email}
+                avatar={r.reviewer_avatar}
+                roleLabel={r.is_anonymous ? 'ผู้รีวิว (ไม่ระบุชื่อ)' : 'ผู้เขียนรีวิว'}
+              />
+              <div className="border-t border-gray-200/70 pt-2">
+                <UserCard
+                  name={r.reviewee_name}
+                  email={r.reviewee_email}
+                  avatar={r.reviewee_avatar}
+                  roleLabel="ผู้ได้รับรีวิว"
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-gray-800 whitespace-pre-wrap leading-relaxed">
+              {r.comment || <span className="text-gray-400 italic">ไม่มีข้อความรีวิว</span>}
+            </p>
+
+            {r.images && r.images.length > 0 && (
+              <div className="flex gap-1.5 flex-wrap">
+                {r.images.map((img, idx) => (
+                  <a key={idx} href={img} target="_blank" rel="noopener noreferrer">
+                    <img src={img} alt="" className="h-12 w-12 object-cover rounded-lg border border-gray-200" />
+                  </a>
+                ))}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-gray-100">
+              <button
+                onClick={() => {
+                  setToDelete(r);
+                  setDeleteReason('');
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-red-50 border border-red-200 py-2 text-xs font-bold text-red-600 hover:bg-red-500 hover:text-white transition-all"
+              >
+                <Trash2 size={13} /> ลบรีวิว
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full min-w-[950px] text-left text-xs">
           <thead className="border-b border-gray-100 bg-gray-50 text-gray-500">
             <tr>
@@ -287,7 +353,7 @@ export function AdminReviewsPage() {
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between text-xs text-gray-500">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-gray-500">
         <span>
           แสดง {reviews.length} จาก {total.toLocaleString()} รีวิว
         </span>
@@ -315,7 +381,7 @@ export function AdminReviewsPage() {
       {/* Confirm Delete Modal */}
       {toDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !deleting && setToDelete(null)}>
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-4 sm:p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100">
                 <Trash2 size={18} className="text-red-500" />
@@ -344,14 +410,14 @@ export function AdminReviewsPage() {
               <button
                 disabled={deleting}
                 onClick={() => setToDelete(null)}
-                className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                className="flex-1 sm:flex-initial rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
               >
                 ยกเลิก
               </button>
               <button
                 disabled={deleting}
                 onClick={confirmDelete}
-                className="flex items-center gap-1.5 rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-60"
+                className="flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-60"
               >
                 {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} ยืนยันลบรีวิว
               </button>

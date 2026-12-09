@@ -50,6 +50,11 @@ export function AdminUsersPage() {
   const [err, setErr] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [banTarget, setBanTarget] = useState(null);
+  const [banReason, setBanReason] = useState('');
+  const [scoreTarget, setScoreTarget] = useState(null);
+  const [scoreDelta, setScoreDelta] = useState('-10');
+  const [scoreReason, setScoreReason] = useState('');
 
 
   // หน่วงการค้นหา 350ms ไม่ให้ยิง API ทุกตัวอักษร
@@ -99,26 +104,36 @@ export function AdminUsersPage() {
   };
 
   const handleBan = (u) => {
-    const reason = window.prompt('ระบุเหตุผลในการระงับบัญชี:');
-    if (reason === null) return;
-    run(u.id, () =>
-      api.adminBanUser(token, u.id, reason.trim() || 'มีพฤติกรรมผิดระเบียบ')
-    );
+    setBanTarget(u);
+    setBanReason('');
+  };
+  const submitBan = async (e) => {
+    e.preventDefault();
+    if (!banTarget) return;
+    const target = banTarget;
+    const reason = banReason.trim() || 'มีพฤติกรรมผิดระเบียบ';
+    setBanTarget(null);
+    await run(target.id, () => api.adminBanUser(token, target.id, reason));
   };
   const handleUnban = (u) => run(u.id, () => api.adminUnbanUser(token, u.id));
-  const handleAdjustScore = async (u) => {
-    const pts = window.prompt(`ปรับคะแนน Trust Score ของ ${u.display_name || u.full_name || u.username}\n(ปัจจุบัน: ${u.trust_score}/100)\nระบุแต้มที่ต้องการเปลี่ยน เช่น -10, -20 (ตัดคะแนน) หรือ +10, +20 (เพิ่มคะแนน):`, '-10');
-    if (pts === null) return;
-    const delta = parseInt(pts);
+  const handleAdjustScore = (u) => {
+    setScoreTarget(u);
+    setScoreDelta('-10');
+    setScoreReason('');
+  };
+  const submitAdjustScore = async (e) => {
+    e.preventDefault();
+    if (!scoreTarget) return;
+    const delta = parseInt(scoreDelta, 10);
     if (isNaN(delta) || delta === 0) {
-      alert('กรุณาระบุตัวเลขคะแนน เช่น -10 หรือ +10');
+      setErr('กรุณาระบุตัวเลขคะแนน เช่น -10 หรือ +10');
       return;
     }
-    const reason = window.prompt('ระบุเหตุผลในการปรับคะแนน:', delta < 0 ? 'ทำผิดกฎการใช้งาน / แจ้งโกง' : 'ปรับคะแนนชดเชยโดยผู้ดูแลระบบ');
-    if (reason === null) return;
-
-    run(u.id, async () => {
-      const res = await api.adminAdjustUserScore(token, u.id, delta, reason.trim() || 'ปรับคะแนนโดยผู้ดูแลระบบ');
+    const target = scoreTarget;
+    const reason = scoreReason.trim() || (delta < 0 ? 'ทำผิดกฎการใช้งาน / แจ้งโกง' : 'ปรับคะแนนชดเชยโดยผู้ดูแลระบบ');
+    setScoreTarget(null);
+    await run(target.id, async () => {
+      const res = await api.adminAdjustUserScore(token, target.id, delta, reason);
       setNotice(res.message || 'ปรับคะแนนเรียบร้อยแล้ว');
     });
   };
@@ -160,15 +175,15 @@ export function AdminUsersPage() {
 
       {/* Summary Cards */}
       {summary && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {[
             ['ผู้ใช้ทั้งหมด', summary.total, 'text-gray-900'],
             ['ใช้งานปกติ', summary.active, 'text-emerald-600'],
             ['ถูกระงับ', summary.banned, 'text-red-500'],
           ].map(([label, n, cls]) => (
-            <div key={label} className="rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm">
+            <div key={label} className="rounded-2xl border border-gray-100 bg-white px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm">
               <p className="text-[11px] text-gray-500">{label}</p>
-              <p className={`text-2xl font-black ${cls}`}>{(n || 0).toLocaleString()}</p>
+              <p className={`text-xl sm:text-2xl font-black ${cls}`}>{(n || 0).toLocaleString()}</p>
             </div>
           ))}
         </div>
@@ -204,7 +219,128 @@ export function AdminUsersPage() {
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading && !users.length && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            <Loader2 size={16} className="inline animate-spin mr-2" /> กำลังโหลด...
+          </div>
+        )}
+        {!loading && !users.length && !err && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            ไม่พบผู้ใช้
+          </div>
+        )}
+        {users.map((u) => {
+          const banned = u.status === 'banned';
+          const verified = u.verification_level === 'student_id_verified';
+          const name = u.display_name || u.full_name || u.username;
+          return (
+            <div
+              key={u.id}
+              className={`rounded-2xl border bg-white p-4 shadow-sm space-y-3 ${
+                banned ? 'border-red-200 bg-red-50/20' : 'border-gray-200'
+              } ${busyId === u.id ? 'opacity-50' : ''}`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar src={u.avatar_url} name={name} size={42} />
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
+                      <span className="truncate">{name}</span>
+                      {verified && <ShieldCheck size={14} className="text-emerald-500 shrink-0" />}
+                    </div>
+                    {u.username && <p className="text-[11px] text-gray-400 truncate">@{u.username}</p>}
+                    <p className="text-[11px] text-gray-500 truncate">{u.university_email || u.email}</p>
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                    banned
+                      ? 'bg-red-50 text-red-700 border-red-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  {banned ? 'ถูกระงับ' : 'ปกติ'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 p-3 text-[11px]">
+                <div>
+                  <span className="text-gray-400">รหัส นศ.</span>
+                  <p className="font-mono font-semibold text-gray-800">{u.student_id || '-'}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">Trust Score</span>
+                  <p className={`font-extrabold ${trustCls(u.trust_score)}`}>{u.trust_score}/100</p>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-gray-400">คณะ/สาขา</span>
+                  <p className="font-medium text-gray-700 truncate">
+                    {[u.faculty, u.major].filter(Boolean).join(' · ') || '-'}
+                  </p>
+                </div>
+                {u.phone && (
+                  <div className="col-span-2 flex items-center gap-1 text-gray-600">
+                    <Phone size={11} className="text-gray-400" /> {u.phone}
+                  </div>
+                )}
+                <div>
+                  <span className="text-gray-400">กิจกรรม</span>
+                  <p className="font-medium text-gray-700">ขาย {u.listings_count} · สำเร็จ {u.trades_count}</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">สมัครเมื่อ</span>
+                  <p className="font-medium text-gray-700">{fmtDate(u.created_at)}</p>
+                </div>
+              </div>
+
+              {banned && u.ban_reason && (
+                <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] text-red-600">
+                  เหตุผลระงับ: {u.ban_reason}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Link
+                  to={`/admin/reviews?userId=${u.id}`}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-yellow-50 border border-yellow-200 px-3 py-2 text-xs font-bold text-yellow-800"
+                >
+                  <Star size={12} className={u.avg_rating ? 'text-yellow-500 fill-yellow-500' : 'text-gray-400'} />
+                  {u.avg_rating ? `${u.avg_rating} (${u.review_count})` : 'ดูรีวิว'}
+                </Link>
+                <button
+                  disabled={busyId === u.id}
+                  onClick={() => handleAdjustScore(u)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-700 hover:bg-amber-500 hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <SlidersHorizontal size={13} /> ปรับคะแนน
+                </button>
+                {banned ? (
+                  <button
+                    disabled={busyId === u.id}
+                    onClick={() => handleUnban(u)}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-500 hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    <CheckCircle size={13} /> ปลดระงับ
+                  </button>
+                ) : (
+                  <button
+                    disabled={busyId === u.id}
+                    onClick={() => handleBan(u)}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-500 hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    <Ban size={13} /> ระงับบัญชี
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full min-w-[1000px] text-left text-xs">
           <thead className="border-b border-gray-100 bg-gray-50 text-gray-500">
             <tr>
@@ -371,7 +507,7 @@ export function AdminUsersPage() {
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between text-xs text-gray-500">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-gray-500">
         <span>
           แสดง {users.length} จาก {total.toLocaleString()} คน
         </span>
@@ -395,6 +531,105 @@ export function AdminUsersPage() {
           </button>
         </div>
       </div>
+      {/* Ban Modal */}
+      {banTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setBanTarget(null)}>
+          <form onSubmit={submitBan} className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-100 text-red-600">
+                <Ban size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-gray-900">ระงับบัญชีผู้ใช้งาน</h3>
+                <p className="text-xs text-gray-500 truncate">{banTarget.display_name || banTarget.full_name || banTarget.username}</p>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">เหตุผลในการระงับบัญชี</label>
+              <textarea
+                value={banReason}
+                onChange={(e) => setBanReason(e.target.value)}
+                rows={3}
+                placeholder="เช่น มีพฤติกรรมผิดระเบียบ / หลอกลวง"
+                className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs outline-none focus:border-red-400 focus:bg-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setBanTarget(null)} className="flex-1 sm:flex-initial rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600">
+                ยกเลิก
+              </button>
+              <button type="submit" className="flex-1 sm:flex-initial rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white hover:bg-red-600">
+                ยืนยันระงับบัญชี
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Adjust Score Modal */}
+      {scoreTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setScoreTarget(null)}>
+          <form onSubmit={submitAdjustScore} className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                <SlidersHorizontal size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-gray-900">ปรับคะแนน Trust Score</h3>
+                <p className="text-xs text-gray-500 truncate">
+                  {scoreTarget.display_name || scoreTarget.full_name || scoreTarget.username} (ปัจจุบัน {scoreTarget.trust_score}/100)
+                </p>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">จำนวนคะแนนที่ต้องการปรับ</label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {['-20', '-10', '-5', '+5', '+10', '+20'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setScoreDelta(preset)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-bold border ${
+                        scoreDelta === preset
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-gray-50 text-gray-700 border-gray-200'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="number"
+                  value={scoreDelta}
+                  onChange={(e) => setScoreDelta(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold outline-none focus:border-amber-400 focus:bg-white"
+                  placeholder="เช่น -10 หรือ +10"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">เหตุผลในการปรับคะแนน</label>
+                <textarea
+                  value={scoreReason}
+                  onChange={(e) => setScoreReason(e.target.value)}
+                  rows={2}
+                  placeholder="ระบุเหตุผลในการปรับคะแนน..."
+                  className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs outline-none focus:border-amber-400 focus:bg-white"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setScoreTarget(null)} className="flex-1 sm:flex-initial rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600">
+                ยกเลิก
+              </button>
+              <button type="submit" className="flex-1 sm:flex-initial rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600">
+                บันทึกคะแนน
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

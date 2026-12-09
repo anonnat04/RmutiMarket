@@ -127,7 +127,7 @@ export function AdminAuditLogPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-gray-900 flex items-center gap-2">
+          <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 flex items-center gap-2">
             <History size={22} className="text-orange-500" />
             ประวัติการทำงานผู้ดูแลระบบ (Audit Log)
           </h1>
@@ -145,8 +145,8 @@ export function AdminAuditLogPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="flex flex-col md:flex-row md:items-center gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-4 shadow-sm">
+        <div className="relative w-full md:flex-1 md:min-w-[220px]">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
@@ -157,15 +157,15 @@ export function AdminAuditLogPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <Filter size={14} className="text-gray-400 shrink-0" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:flex items-center gap-2 w-full md:w-auto">
+          <Filter size={14} className="hidden md:block text-gray-400 shrink-0" />
           <select
             value={actionFilter}
             onChange={(e) => {
               setActionFilter(e.target.value);
               setPage(1);
             }}
-            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 outline-none focus:border-orange-400"
+            className="w-full md:w-auto rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 outline-none focus:border-orange-400"
           >
             <option value="all">ทุกการดำเนินการ</option>
             {Object.entries(ACTION_META).map(([key, meta]) => (
@@ -181,7 +181,7 @@ export function AdminAuditLogPage() {
               setTargetFilter(e.target.value);
               setPage(1);
             }}
-            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 outline-none focus:border-orange-400"
+            className="w-full md:w-auto rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 outline-none focus:border-orange-400"
           >
             <option value="all">ทุกประเภทเป้าหมาย</option>
             {Object.entries(TARGET_TYPE_LABEL).map(([key, label]) => (
@@ -192,7 +192,7 @@ export function AdminAuditLogPage() {
           </select>
         </div>
 
-        <div className="text-xs font-semibold text-gray-500 ml-auto">
+        <div className="text-xs font-semibold text-gray-500 md:ml-auto">
           ทั้งหมด {total.toLocaleString()} รายการ
         </div>
       </div>
@@ -214,7 +214,60 @@ export function AdminAuditLogPage() {
             ไม่พบประวัติการทำงานที่ตรงกับเงื่อนไข
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-gray-100">
+              {logs.map((log) => {
+                const meta = ACTION_META[log.action] || {
+                  label: log.action,
+                  cls: 'bg-gray-100 text-gray-700 border-gray-200',
+                };
+                const targetLabel = TARGET_TYPE_LABEL[log.target_type] || log.target_type || '-';
+                return (
+                  <div key={log.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.cls}`}>
+                        {meta.label}
+                      </span>
+                      <span className="text-[11px] text-gray-400 shrink-0">{fmtDateTime(log.created_at)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+                          {log.admins ? <ShieldCheck size={12} /> : <UserCheck size={12} />}
+                        </span>
+                        <span className="font-semibold text-gray-900 truncate">
+                          {log.admins?.full_name || (log.admin_id ? `Admin #${log.admin_id}` : 'ระบบ')}
+                        </span>
+                      </div>
+                      <div className="shrink-0">
+                        <span className="font-semibold text-gray-700">{targetLabel}</span>
+                        {log.target_id && (
+                          <span className="ml-1 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] text-gray-600">
+                            #{log.target_id}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="rounded-xl bg-gray-50 p-2.5 text-gray-700 break-words leading-relaxed">
+                      {formatDetails(log.details)}
+                    </p>
+
+                    <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono">
+                      <span className="truncate">{log.action}</span>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <Globe size={10} /> {log.ip_address || '-'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="border-b border-gray-100 bg-gray-50 text-gray-500">
                 <tr>
@@ -283,13 +336,14 @@ export function AdminAuditLogPage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between text-xs text-gray-600">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-gray-600">
           <span>
             หน้า {page} จาก {totalPages}
           </span>

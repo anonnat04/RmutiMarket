@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, Users, ShoppingBag, Search, Package, Star,
-  ShieldCheck, LogOut, ShieldAlert, Store, History, Trophy
+  ShieldCheck, LogOut, ShieldAlert, Store, History, Trophy, Menu, X
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -14,6 +14,7 @@ export function AdminLayout() {
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     // ถ้าไม่ได้ล็อกอิน หรือไม่ใช่ admin ให้เด้งไปหน้า login
@@ -44,19 +45,27 @@ export function AdminLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900">
       {/* Top Admin Bar */}
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 md:px-6 shadow-sm">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 sm:px-4 md:px-6 shadow-sm">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-700 hover:bg-orange-50 hover:text-orange-600 transition-colors"
+            aria-label="เปิดเมนูแอดมิน"
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
           <Link to="/admin" className="flex shrink-0 items-center">
             <img
               src={logoImg}
               alt="RmutiMarket"
-              className="h-10 w-auto object-contain"
+              className="h-8 sm:h-10 w-auto object-contain"
             />
           </Link>
           <div>
-            <span className="font-extrabold text-base tracking-tight text-gray-900">RmutiMarket</span>
-            <span className="ml-2 text-[10px] bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full border border-orange-200 font-bold">
-              ADMIN PORTAL
+            <span className="font-extrabold text-sm sm:text-base tracking-tight text-gray-900">RmutiMarket</span>
+            <span className="ml-1.5 sm:ml-2 text-[9px] sm:text-[10px] bg-orange-100 text-orange-600 px-1.5 sm:px-2 py-0.5 rounded-full border border-orange-200 font-bold">
+              ADMIN
             </span>
           </div>
         </div>
@@ -89,7 +98,88 @@ export function AdminLayout() {
       </header>
 
       {/* Mobile Admin Navigation */}
-      <nav className="md:hidden flex items-center gap-1.5 overflow-x-auto scrollbar-hide border-b border-gray-200 bg-white px-3 py-2">
+      {/* Mobile Slide-down Menu Drawer */}
+      {mobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-40 flex flex-col bg-black/40 backdrop-blur-[1px]" onClick={() => setMobileMenuOpen(false)}>
+          <div
+            className="w-full max-h-[85vh] overflow-y-auto bg-white border-b border-gray-200 shadow-xl p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2 text-xs text-gray-700 min-w-0">
+                <ShieldCheck size={16} className="text-orange-500 shrink-0" />
+                <span className="truncate">
+                  ผู้ดูแลระบบ: <strong className="text-gray-900">{user?.name || user?.display_name || user?.username || 'Admin มทร.อีสาน'}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100"
+                aria-label="ปิดเมนู"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
+                        isActive
+                          ? 'border-orange-500 bg-orange-500 text-white shadow-sm'
+                          : 'border-gray-100 bg-gray-50 text-gray-700 hover:bg-orange-50 hover:border-orange-200'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon size={16} className={isActive ? 'text-white shrink-0' : 'text-orange-500 shrink-0'} />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold leading-tight truncate">{item.label}</div>
+                          <div className={`text-[10px] truncate ${isActive ? 'text-orange-100' : 'text-gray-400'}`}>
+                            {item.sub}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+              <Link
+                to="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 py-2.5 text-xs font-bold text-orange-700"
+              >
+                <Store size={15} /> ไปหน้าร้านค้า
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowLogoutConfirm(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 py-2.5 text-xs font-bold text-red-600"
+              >
+                <LogOut size={15} /> ออกจากระบบ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Admin Quick Navigation */}
+      <nav className="md:hidden sticky top-14 z-20 flex items-center gap-1.5 overflow-x-auto scrollbar-hide border-b border-gray-200 bg-white px-3 py-2">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -98,7 +188,7 @@ export function AdminLayout() {
               to={item.path}
               end={item.end}
               className={({ isActive }) =>
-                `flex items-center gap-1.5 shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                `flex items-center gap-1.5 shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   isActive
                     ? 'bg-orange-500 text-white shadow-xs'
                     : 'bg-gray-50 text-gray-600 hover:bg-orange-50 hover:text-orange-600'
@@ -162,7 +252,7 @@ export function AdminLayout() {
         </aside>
 
         {/* Content View */}
-        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 overflow-y-auto bg-gray-50">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-8 overflow-y-auto bg-gray-50">
           <Outlet />
         </main>
       </div>

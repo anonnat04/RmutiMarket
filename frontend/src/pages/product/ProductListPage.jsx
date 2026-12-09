@@ -39,6 +39,43 @@ function timeAgo(dateStr) {
 }
 
 // ตัวเลือกช่วงราคายอดนิยม
+// กรองสินค้าให้แสดงเฉพาะสินค้าที่ยังว่างอยู่ (ซ่อนขายแล้ว, ติดจอง, ถูกซ่อน และที่ยืนยันรับสินค้าแล้ว)
+function isAvailableProduct(p) {
+  if (!p) return false;
+  const statusId = Number(p.status_id ?? p.statusId);
+  const statusStr = String(p.status || "").toLowerCase();
+  const statusCode = String(p.statusCode || "").toUpperCase();
+  const statusName = String(p.statusName || "");
+
+  if ([2, 3, 4].includes(statusId)) return false;
+  if (["sold", "reserved", "hidden", "completed", "received", "draft"].includes(statusStr)) return false;
+  if (["SOLD", "RESERVED", "HIDDEN", "COMPLETED"].includes(statusCode)) return false;
+  if (statusName.includes("ขายแล้ว") || statusName.includes("จอง") || statusName.includes("ได้รับ")) return false;
+  if (p.hasBuyerReceived || p.hasCompletedTransaction || p.buyer_received || p.buyerReceived) return false;
+  return true;
+}
+
+// กรองโพสต์ตามหาสินค้าให้แสดงเฉพาะโพสต์ที่ยังตามหาอยู่ (ซ่อนโพสต์ที่กดได้ของแล้ว/รับสินค้าแล้ว)
+function isActiveWantToBuyPost(p) {
+  if (!p) return false;
+  const statusId = Number(p.status_id ?? p.statusId);
+  const statusCode = String(p.statusCode || p.status || p.wanted_post_status?.code || "").toLowerCase();
+  const statusName = String(p.statusName || p.wanted_post_status?.name || "");
+
+  if ([2, 3, 4].includes(statusId)) return false;
+  if (["matched", "completed", "resolved", "received", "cancelled", "expired"].includes(statusCode)) return false;
+  if (
+    statusName.includes("ได้ของ") ||
+    statusName.includes("ได้รับ") ||
+    statusName.includes("เจอสินค้า") ||
+    statusName.includes("ยกเลิก") ||
+    statusName.includes("หมดอายุ")
+  ) {
+    return false;
+  }
+  return statusId === 1 || statusCode === "active" || !statusCode;
+}
+
 const PRICE_PRESETS = [
   { label: "ทุกราคา", min: null, max: null },
   { label: "ต่ำกว่า ฿200", min: null, max: 200 },
@@ -85,7 +122,7 @@ export function ProductListPage() {
   const isMyProduct = useCallback((p) => {
     if (!myId && !myUsername) return false;
     const sId = String(p.seller?.id || p.seller_id || p.sellerId || p.users?.id || "");
-    if (myId && sId && sId === myId) return true;
+    if (myId && sId && sId !== "seller-unknown") return sId === myId;
     const sUsername = String(p.seller?.username || p.seller?.displayName || p.users?.username || "").replace(/^@+/, "").trim().toLowerCase();
     if (myUsername && sUsername && sUsername === myUsername) return true;
     return false;
@@ -95,7 +132,7 @@ export function ProductListPage() {
   const isMyPost = useCallback((item) => {
     if (!myId && !myUsername) return false;
     const aId = String(item.author?.id || item.buyer_id || item.buyerId || "");
-    if (myId && aId && aId === myId) return true;
+    if (myId && aId) return aId === myId;
     const aName = String(item.author?.name || item.author?.username || "").replace(/^@+/, "").trim().toLowerCase();
     if (myUsername && aName && aName === myUsername) return true;
     return false;
@@ -113,16 +150,21 @@ export function ProductListPage() {
       navigate("/login");
       return;
     }
+    let cancelled = false;
     setLoading(true);
+    setProducts([]);
+    setWantToBuyPosts([]);
     const category = categories.find((c) => c.slug === activeSlug);
 
     // 1. ดึงสินค้า: ถ้าดูของตัวเองให้ดึงจาก getMyListings(), ถ้าดูตลาดทั่วไปให้ไม่แสดงสินค้าของตัวเองและที่ขายแล้ว
     const productPromise = onlyMine
       ? api
-          .getMyListings()
+          .getMyListings("available")
           .then((res) => {
             const needle = q.trim().toLowerCase();
             return (res?.listings || []).map(formatListing).filter((p) => {
+              if (!isAvailableProduct(p) || !isMyProduct(p)) return false;
+
               if (category && category.slug !== "all") {
                 const catSlug = `cat-${category.slug}`;
                 if (p.categoryId !== category.id && p.categoryId !== catSlug && p.categoryName !== category.name) {
@@ -157,7 +199,9 @@ export function ProductListPage() {
         });
 
     // 2. ดึงโพสต์ตามหาสินค้า
-    const wtbParams = {};
+    const wtbParams = { status: "active" };
+    if (onlyMine) wtbParams.only_mine = "true";
+    else if (myId) wtbParams.exclude_mine = "true";
     if (onlyMine) wtbParams.limit = 100;
     if (q) wtbParams.q = q;
     if (category && category.id !== "all" && category.id !== "cat-1") {
@@ -169,17 +213,19 @@ export function ProductListPage() {
     });
 
     Promise.all([productPromise, wtbPromise]).then(([prods, wtbRes]) => {
+      if (cancelled) return;
       const fetchedProducts = onlyMine
-        ? (prods || [])
+        ? (prods || []).filter((p) => isAvailableProduct(p) && isMyProduct(p))
         : (prods || []).filter((p) => (
             p.status !== "sold" && p.statusId !== 3 && p.status_id !== 3 &&
-            p.status !== "reserved" && p.statusId !== 2 && p.status_id !== 2 && !String(p.statusName).includes("จอง")
+            p.status !== "reserved" && p.statusId !== 2 && p.status_id !== 2 && !String(p.statusName).includes("จอง") &&
+            isAvailableProduct(p)
           ));
       setProducts(fetchedProducts);
 
       // รวมโพสต์ตามหาจาก backend
       const dbList = (wtbRes?.posts || [])
-        .filter((p) => (onlyMine ? true : p.status_id === 1 || p.statusCode === "ACTIVE" || p.status === "active"))
+        .filter(isActiveWantToBuyPost)
         .map((p) => {
           const statusCode = String(p.statusCode || p.status || p.wanted_post_status?.code || "").toLowerCase();
           const mappedStatus =
@@ -211,11 +257,14 @@ export function ProductListPage() {
           };
         });
 
-      setWantToBuyPosts(dbList);
+      const scopedWtbList = onlyMine
+        ? dbList.filter((p) => isMyPost(p))
+        : dbList.filter((p) => !isMyPost(p));
+      setWantToBuyPosts(scopedWtbList);
 
       // ถ้าค้นหาแล้วไม่พบสินค้า แต่พบโพสต์ตามหา และไม่ได้ระบุ type มาชัดเจน ให้สลับแท็บไปที่โพสต์ตามหาอัตโนมัติ
-      if ((q || onlyMine) && !searchParams.get("type") && fetchedProducts.length === 0 && dbList.length > 0) {
-        const matchingPosts = onlyMine ? dbList.filter((p) => isMyPost(p)) : dbList;
+      if ((q || onlyMine) && !searchParams.get("type") && fetchedProducts.length === 0 && scopedWtbList.length > 0) {
+        const matchingPosts = scopedWtbList;
         if (matchingPosts.length > 0) {
           setActiveTab("wantToBuy");
         }
@@ -223,11 +272,17 @@ export function ProductListPage() {
 
       setLoading(false);
     });
-  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername, onlyMine, user, navigate, isMyPost]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername, onlyMine, user, navigate, isMyPost, isMyProduct]);
 
   // รายการสินค้าที่จะแสดง: กรองสินค้าของตัวเอง, สภาพสินค้า (มือหนึ่ง/มือสอง), สินค้าที่ขายแล้ว, ผู้ขายที่ Trust Score < 50 ออก และเรียงตามเวลาที่ลงขายล่าสุด
   const displayedProducts = useMemo(() => {
     let list = products.filter((p) => {
+      if (!isAvailableProduct(p)) return false;
+      if (onlyMine && !isMyProduct(p)) return false;
+
       if (!onlyMine) {
         // ไม่แสดงสินค้าของตัวเองในหน้าเลือกซื้อสินค้า
         if (isMyProduct(p)) return false;
@@ -262,6 +317,7 @@ export function ProductListPage() {
   // กรองและเรียงลำดับโพสต์ตามหาสินค้า
   const sortedWantToBuyPosts = useMemo(() => {
     let list = wantToBuyPosts.filter((p) => {
+      if (p.status !== "active") return false;
       if (onlyMine) {
         if (!isMyPost(p)) return false;
       } else {

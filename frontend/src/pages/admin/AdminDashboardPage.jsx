@@ -55,10 +55,10 @@ function KpiCard({ label, value, change, icon, iconCls, invert = false }) {
   const trendCls = flat ? 'text-gray-400' : good ? 'text-emerald-600' : 'text-red-500';
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className={`h-12 w-12 rounded-full flex items-center justify-center ${iconCls}`}>{icon}</div>
-      <p className="mt-3 text-[13px] font-semibold text-gray-800">{label}</p>
-      <p className="mt-1 text-3xl font-black text-gray-900">{value}</p>
+    <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 shadow-sm">
+      <div className={`h-10 w-10 sm:h-12 sm:w-12 rounded-full flex items-center justify-center ${iconCls}`}>{icon}</div>
+      <p className="mt-2.5 sm:mt-3 text-xs sm:text-[13px] font-semibold text-gray-800">{label}</p>
+      <p className="mt-1 text-2xl sm:text-3xl font-black text-gray-900">{value}</p>
       <p className={`mt-1 flex items-center gap-1 text-xs font-semibold ${trendCls}`}>
         {!flat && (up ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
         {flat ? '0%' : `${Math.abs(change)}%`}
@@ -72,14 +72,14 @@ function KpiCard({ label, value, change, icon, iconCls, invert = false }) {
 
 function Panel({ icon, iconCls, title, to, children }) {
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 shadow-sm">
+      <div className="mb-4 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2.5 text-sm font-bold text-gray-900">
           <span className={`h-9 w-9 rounded-full flex items-center justify-center ${iconCls}`}>{icon}</span>
           {title}
         </h2>
         {to && (
-          <Link to={to} className="text-xs font-semibold text-orange-500 hover:underline">
+          <Link to={to} className="shrink-0 text-xs font-semibold text-orange-500 hover:underline">
             ดูทั้งหมด →
           </Link>
         )}
@@ -131,7 +131,28 @@ function LowTrustTable({ items }) {
     return <p className="py-8 text-center text-xs text-gray-400">ไม่มีข้อมูลผู้ใช้</p>;
   }
   return (
-    <div className="overflow-x-auto">
+    <>
+      <div className="md:hidden divide-y divide-gray-100">
+        {list.map((u, i) => {
+          const badge = RISK_BADGE[getRisk(u)];
+          return (
+            <div key={u.id} className="flex items-center justify-between gap-2.5 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-5 text-center text-xs font-bold text-gray-400 shrink-0">{i + 1}</span>
+                <Avatar src={u.avatar} name={u.name} size={34} />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-gray-800">{u.name}</p>
+                  <p className="text-[11px] font-bold text-red-500">Score: {u.trustScore}</p>
+                </div>
+              </div>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${badge.cls}`}>
+                {badge.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
     <table className="w-full min-w-[440px] text-left text-xs">
       <thead className="bg-gray-50 text-gray-500">
         <tr>
@@ -165,6 +186,7 @@ function LowTrustTable({ items }) {
       </tbody>
     </table>
     </div>
+    </>
   );
 }
 
@@ -176,7 +198,7 @@ function DonutChart({ items, total }) {
   const C = 2 * Math.PI * R;
   let offset = 0;
   return (
-    <svg viewBox="0 0 200 200" className="h-52 w-52 shrink-0">
+    <svg viewBox="0 0 200 200" className="h-44 w-44 sm:h-52 sm:w-52 shrink-0">
       <g transform="rotate(-90 100 100)">
         <circle cx="100" cy="100" r={R} fill="none" stroke="#F3F4F6" strokeWidth="34" />
         {list.map((it) => {
@@ -288,10 +310,10 @@ export function AdminDashboardPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-gray-900">แดชบอร์ดผู้ดูแลระบบ</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900">แดชบอร์ดผู้ดูแลระบบ</h1>
           <p className="mt-1 text-sm text-gray-500">ยินดีต้อนรับ Admin เข้าสู่ระบบ RmutiMarket</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3">
           <div className="flex items-center gap-2 text-xs text-gray-500">
             <CalendarDays size={20} className="text-gray-700" />
             <div className="leading-tight">
@@ -323,7 +345,7 @@ export function AdminDashboardPage() {
 
       {data && (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard
               label="ผู้ใช้ทั้งหมด"
               value={k?.totalUsers?.value != null ? k.totalUsers.value.toLocaleString() : '0'}

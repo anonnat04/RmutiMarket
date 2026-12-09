@@ -91,7 +91,7 @@ function DetailModal({ post, onClose, onDelete, onStatusChange, updatingStatus }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
-        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+        className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -201,11 +201,11 @@ function DetailModal({ post, onClose, onDelete, onStatusChange, updatingStatus }
             <p className="text-xs font-bold text-blue-900 mb-2 flex items-center gap-1.5">
               <RefreshCw size={13} className="text-blue-600" /> ปรับเปลี่ยนสถานะโพสต์ (Admin Action)
             </p>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(Number(e.target.value))}
-                className="rounded-xl border border-blue-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 outline-none focus:border-blue-400"
+                className="w-full sm:w-auto rounded-xl border border-blue-200 bg-white px-3 py-2 sm:py-1.5 text-xs font-medium text-gray-800 outline-none focus:border-blue-400"
               >
                 <option value={1}>1 - กำลังตามหา (ACTIVE)</option>
                 <option value={2}>2 - เจอสินค้าแล้ว (MATCHED)</option>
@@ -216,7 +216,7 @@ function DetailModal({ post, onClose, onDelete, onStatusChange, updatingStatus }
               <button
                 disabled={updatingStatus || selectedStatus === post.status_id}
                 onClick={() => onStatusChange(post.id, selectedStatus)}
-                className="flex items-center gap-1 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-xs"
+                className="flex items-center justify-center gap-1 rounded-xl bg-blue-600 px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors shadow-xs"
               >
                 {updatingStatus ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
                 บันทึกสถานะ
@@ -270,7 +270,7 @@ function DeleteModal({ post, busy, onConfirm, onCancel }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onCancel}>
       <div
-        className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+        className="relative w-full max-w-md rounded-2xl bg-white p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center gap-2.5 text-red-600">
@@ -441,7 +441,7 @@ export function AdminWantedPostsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-gray-900 flex items-center gap-2">
+          <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 flex flex-wrap items-center gap-2">
             <Search size={22} className="text-orange-500" />
             จัดการโพสต์ตามหาสินค้า
             <span className="ml-2 rounded-full bg-orange-100 text-orange-700 px-2.5 py-0.5 text-xs font-bold border border-orange-200">
@@ -513,7 +513,7 @@ export function AdminWantedPostsPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {/* Status filter */}
           <select
             value={status}
@@ -521,7 +521,7 @@ export function AdminWantedPostsPage() {
               setStatus(e.target.value);
               setPage(1);
             }}
-            className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 outline-none focus:border-orange-400 focus:bg-white"
+            className="w-full sm:w-auto rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 outline-none focus:border-orange-400 focus:bg-white"
           >
             <option value="all">สถานะทั้งหมด</option>
             <option value="active">กำลังตามหา (Active)</option>
@@ -537,7 +537,7 @@ export function AdminWantedPostsPage() {
               setCategory(e.target.value);
               setPage(1);
             }}
-            className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 outline-none focus:border-orange-400 focus:bg-white"
+            className="w-full sm:w-auto rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-700 outline-none focus:border-orange-400 focus:bg-white"
           >
             <option value="all">หมวดหมู่ทั้งหมด</option>
             {categories
@@ -584,7 +584,78 @@ export function AdminWantedPostsPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-gray-100">
+              {posts.map((post) => {
+                const buyer = post.buyer || post.user || {};
+                const score = buyer.trust_score ?? buyer.trustScore ?? 100;
+                return (
+                  <div key={post.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar
+                          src={buyer.avatar_url || buyer.profile_image_url}
+                          name={buyer.full_name || buyer.username}
+                          size={34}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-xs text-gray-900 truncate">
+                              {buyer.full_name || buyer.username || 'สมาชิก'}
+                            </span>
+                            <span className={`text-[9px] font-bold rounded-md px-1.5 py-0.2 border shrink-0 ${trustCls(score)}`}>
+                              {score}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-gray-400 truncate">
+                            {buyer.university_email || `@${buyer.username || 'user'}`}
+                          </p>
+                        </div>
+                      </div>
+                      <StatusBadge status={post.status} label={post.statusName} />
+                    </div>
+
+                    <div>
+                      <p className="font-bold text-sm text-gray-900 line-clamp-2">{post.title}</p>
+                      {post.description && (
+                        <p className="text-xs text-gray-500 line-clamp-2 mt-1">{post.description}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-block rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                        {post.categoryName || post.categories?.name || 'ทั่วไป'}
+                      </span>
+                      <span className="font-black text-orange-600">
+                        งบ {fmtBudget(post.budgetMin, post.budgetMax, post.budget)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                      <span className="text-[11px] text-gray-400">{fmtDate(post.created_at)}</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setDetailPost(post)}
+                          className="flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-orange-300 hover:text-orange-500"
+                        >
+                          <Eye size={13} /> รายละเอียด
+                        </button>
+                        <button
+                          onClick={() => setToDeletePost(post)}
+                          className="flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-500 hover:text-white"
+                        >
+                          <Trash2 size={13} /> ลบ
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/75 text-[11px] font-bold uppercase tracking-wider text-gray-500">
@@ -686,7 +757,8 @@ export function AdminWantedPostsPage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
 
         {/* Pagination Bar */}

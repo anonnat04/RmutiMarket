@@ -24,7 +24,10 @@ export function AdminDisputesPage() {
   const [subTypeFilter, setSubTypeFilter] = useState('all');
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [takeDownReport, setTakeDownReport] = useState(null);
+  const [resolveTarget, setResolveTarget] = useState(null); // { report, resolution }
+  const [resolveNote, setResolveNote] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
 
   // ดึงรายการรายงานทั้งหมดจาก Backend API
   const fetchReports = async () => {
@@ -86,41 +89,42 @@ export function AdminDisputesPage() {
       const res = await api.adminTakeDownReportedItem(token, report.id, {
         reason: report.category || 'ละเมิดข้อกำหนดความปลอดภัยของมหาวิทยาลัย',
       });
-      alert(res?.message || `ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);
+      setNotice(res?.message || `ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);
       fetchReports();
     } catch (err) {
-      alert(`เกิดข้อผิดพลาดในการปลด: ${err?.message || 'โปรดลองอีกครั้ง'}`);
+      setLoadError(`เกิดข้อผิดพลาดในการปลด: ${err?.message || 'โปรดลองอีกครั้ง'}`);
     } finally {
       setActionLoadingId(null);
     }
   };
 
   // Action: จัดการสถานะ (resolved หรือ dismissed)
-  const handleResolve = async (report, resolution) => {
-    const isDismiss = resolution === 'dismissed';
-    const note = isSupportTicketRecord(report)
-      ? ''
-      : prompt(
-          isDismiss
-            ? 'ระบุบันทึกเหตุผลที่เพิกเฉยคำร้อง (ถ้ามี):'
-            : 'ระบุบันทึกการดำเนินการของแอดมิน (ถ้ามี):',
-          isDismiss ? 'ตรวจสอบแล้ว ไม่พบการละเมิดระเบียบ' : 'ตรวจสอบและดำเนินการแก้ไขเรียบร้อย'
-        );
-    if (note === null) return;
-
+  const submitResolve = async (report, resolution, note = '') => {
     setActionLoadingId(report.id);
+    setLoadError('');
     try {
       if (isSupportTicketRecord(report)) {
         await api.adminResolveSupportTicket(token, report.id, { status: resolution, adminNote: note });
       } else {
         await api.adminResolveReport(token, report.id, { status: resolution, adminNote: note });
       }
+      setNotice(resolution === 'dismissed' ? 'อัปเดตสถานะเป็นเพิกเฉยเรียบร้อย' : 'ทำเครื่องหมายดำเนินการแล้วเรียบร้อย');
       fetchReports();
     } catch (err) {
       setLoadError(err?.message || 'บันทึกผลการตรวจสอบไม่สำเร็จ');
     } finally {
       setActionLoadingId(null);
     }
+  };
+
+  const handleResolve = (report, resolution) => {
+    if (isSupportTicketRecord(report)) {
+      submitResolve(report, resolution, '');
+      return;
+    }
+    const isDismiss = resolution === 'dismissed';
+    setResolveNote(isDismiss ? 'ตรวจสอบแล้ว ไม่พบการละเมิดระเบียบ' : 'ตรวจสอบและดำเนินการแก้ไขเรียบร้อย');
+    setResolveTarget({ report, resolution });
   };
 
   // ตัวกรองของแต่ละแท็บ
@@ -152,7 +156,7 @@ export function AdminDisputesPage() {
       {/* ─── Page Header ─── */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-4">
         <div>
-          <h1 className="text-xl font-extrabold text-gray-900 flex items-center gap-2">
+          <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 flex items-center gap-2">
             <ShieldAlert size={24} className="text-[#f95721]" />
             ศูนย์จัดการรายงานและแจ้งปัญหา (Reports & Help Center)
           </h1>
@@ -172,20 +176,21 @@ export function AdminDisputesPage() {
       </div>
 
       {/* ─── Main Tabs Navigation (เชื่อมต่อระหว่าง รายงานสินค้า/โพสต์ กับ แจ้งปัญหาจากผู้ใช้) ─── */}
-      <div className="flex gap-2 p-1.5 bg-gray-100 rounded-2xl border border-gray-200">
+      <div className="grid grid-cols-2 gap-1.5 sm:gap-2 p-1.5 bg-gray-100 rounded-2xl border border-gray-200">
         <button
           onClick={() => {
             setActiveMainTab('reports');
             setSubTypeFilter('all');
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-4 rounded-xl text-xs font-bold transition-all ${
             activeMainTab === 'reports'
               ? 'bg-white text-[#f95721] shadow-sm'
               : 'text-gray-600 hover:text-gray-900'
           }`}
         >
           <ShieldAlert size={16} className={activeMainTab === 'reports' ? 'text-[#f95721]' : 'text-gray-400'} />
-          <span>รายงานสินค้าและโพสต์</span>
+          <span className="truncate sm:hidden">รายงานสินค้า/โพสต์</span>
+          <span className="hidden sm:inline">รายงานสินค้าและโพสต์</span>
           {pendingReportsCount > 0 && (
             <span className="rounded-full bg-red-500 text-white text-[10px] px-2 py-0.5 font-extrabold">
               {pendingReportsCount}
@@ -198,14 +203,15 @@ export function AdminDisputesPage() {
             setActiveMainTab('support');
             setSubTypeFilter('all');
           }}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-4 rounded-xl text-xs font-bold transition-all ${
             activeMainTab === 'support'
               ? 'bg-white text-[#f95721] shadow-sm'
               : 'text-gray-600 hover:text-gray-900'
           }`}
         >
           <Headset size={16} className={activeMainTab === 'support' ? 'text-[#f95721]' : 'text-gray-400'} />
-          <span>รายการแจ้งปัญหาจากผู้ใช้ (ศูนย์ช่วยเหลือ)</span>
+          <span className="truncate sm:hidden">แจ้งปัญหาผู้ใช้</span>
+          <span className="hidden sm:inline">รายการแจ้งปัญหาจากผู้ใช้ (ศูนย์ช่วยเหลือ)</span>
           {pendingSupportCount > 0 && (
             <span className="rounded-full bg-orange-500 text-white text-[10px] px-2 py-0.5 font-extrabold">
               {pendingSupportCount}
@@ -312,6 +318,14 @@ export function AdminDisputesPage() {
       </div>
 
       {/* ─── Content List ─── */}
+      {notice && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
+          <span className="flex items-center gap-1.5">
+            <CheckCircle2 size={14} className="shrink-0" /> {notice}
+          </span>
+          <button type="button" onClick={() => setNotice('')} className="text-emerald-600 font-bold">✕</button>
+        </div>
+      )}
       {loadError && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{loadError}</div>}
       {loading ? (
         <div className="rounded-2xl border border-gray-200 bg-white p-12 text-center text-sm text-gray-500">กำลังโหลดข้อมูลจากฐานข้อมูล...</div>
@@ -353,7 +367,7 @@ export function AdminDisputesPage() {
             return (
               <div
                 key={item.id}
-                className={`rounded-2xl border bg-white p-5 space-y-3.5 shadow-xs transition-all ${
+                className={`rounded-2xl border bg-white p-4 sm:p-5 space-y-3.5 shadow-xs transition-all ${
                   isPending ? 'border-orange-200 hover:border-orange-300' : 'border-gray-200 opacity-90'
                 }`}
               >
@@ -454,14 +468,14 @@ export function AdminDisputesPage() {
 
                 {/* Actions */}
                 {isPending && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-gray-100">
                     {/* ปุ่มสำหรับแท็บรายงานสินค้า/โพสต์ */}
                     {!isSupport && (
                       <button
                         type="button"
                         onClick={() => handleTakeDown(item)}
                         disabled={isLoading}
-                        className="flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 transition-colors shadow-2xs disabled:opacity-50"
+                        className="flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 sm:py-2 text-xs font-bold text-white hover:bg-red-700 transition-colors shadow-2xs disabled:opacity-50"
                       >
                         <Trash2 size={13} />
                         ปลด/ลบ{isPost ? 'โพสต์' : 'สินค้า'}ออกจากระบบทันที
@@ -476,12 +490,12 @@ export function AdminDisputesPage() {
                       </div>
                     )}
 
-                    <div className="flex items-center gap-2 ml-auto">
+                    <div className="flex w-full sm:w-auto items-center gap-2 sm:ml-auto">
                       <button
                         type="button"
                         onClick={() => handleResolve(item, 'resolved')}
                         disabled={isLoading}
-                        className="flex items-center gap-1 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-600 transition-colors shadow-2xs disabled:opacity-50"
+                        className="flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-xl bg-emerald-500 px-3.5 py-2.5 sm:py-2 text-xs font-bold text-white hover:bg-emerald-600 transition-colors shadow-2xs disabled:opacity-50"
                       >
                         <CheckCircle2 size={13} />
                         ทำเครื่องหมายจัดการแล้ว
@@ -491,7 +505,7 @@ export function AdminDisputesPage() {
                         type="button"
                         onClick={() => handleResolve(item, 'dismissed')}
                         disabled={isLoading}
-                        className="flex items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
+                        className="flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 sm:py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50"
                       >
                         <XCircle size={13} />
                         เพิกเฉย
@@ -502,6 +516,52 @@ export function AdminDisputesPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Resolve / Dismiss Note Modal */}
+      {resolveTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setResolveTarget(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { report, resolution } = resolveTarget;
+              setResolveTarget(null);
+              submitResolve(report, resolution, resolveNote.trim());
+            }}
+            className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-gray-900">
+              {resolveTarget.resolution === 'dismissed' ? 'ยืนยันการเพิกเฉยคำร้อง' : 'บันทึกผลการจัดการรายงาน'}
+            </h3>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">บันทึกการดำเนินการของแอดมิน (ถ้ามี)</label>
+              <textarea
+                value={resolveNote}
+                onChange={(e) => setResolveNote(e.target.value)}
+                rows={3}
+                className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs outline-none focus:border-orange-400 focus:bg-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResolveTarget(null)}
+                className="flex-1 sm:flex-initial rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className={`flex-1 sm:flex-initial rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                  resolveTarget.resolution === 'dismissed' ? 'bg-gray-700 hover:bg-gray-800' : 'bg-emerald-500 hover:bg-emerald-600'
+                }`}
+              >
+                ยืนยัน
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

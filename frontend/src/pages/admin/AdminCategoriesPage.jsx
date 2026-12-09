@@ -15,7 +15,7 @@ function DonutChart({ items, total }) {
   const C = 2 * Math.PI * R;
   let offset = 0;
   return (
-    <svg viewBox="0 0 200 200" className="h-52 w-52 shrink-0">
+    <svg viewBox="0 0 200 200" className="h-44 w-44 sm:h-52 sm:w-52 shrink-0">
       <g transform="rotate(-90 100 100)">
         <circle cx="100" cy="100" r={R} fill="none" stroke="#F3F4F6" strokeWidth="34" />
         {items.map((it) => {
@@ -113,31 +113,31 @@ export function AdminCategoriesPage() {
       {data && (
         <>
           {/* KPI Row */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100">
                   <BarChart3 size={18} className="text-orange-500" />
                 </div>
                 <div>
                   <p className="text-[11px] text-gray-500">ธุรกรรมสำเร็จทั้งหมด</p>
-                  <p className="text-2xl font-black text-gray-900">{total.toLocaleString()}</p>
+                  <p className="text-xl sm:text-2xl font-black text-gray-900">{total.toLocaleString()}</p>
                 </div>
               </div>
             </div>
-            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100">
                   <Package size={18} className="text-blue-500" />
                 </div>
                 <div>
                   <p className="text-[11px] text-gray-500">จำนวนหมวดหมู่</p>
-                  <p className="text-2xl font-black text-gray-900">{cats.length}</p>
+                  <p className="text-xl sm:text-2xl font-black text-gray-900">{cats.length}</p>
                 </div>
               </div>
             </div>
             {top && (
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+              <div className="col-span-2 sm:col-span-1 rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-yellow-100">
                     <TrendingUp size={18} className="text-yellow-500" />
@@ -152,7 +152,7 @@ export function AdminCategoriesPage() {
           </div>
 
           {/* Main Panel */}
-          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-sm">
             <h2 className="mb-6 flex items-center gap-2.5 text-sm font-bold text-gray-900">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-50">
                 <Package size={18} className="text-orange-500" />
@@ -181,7 +181,31 @@ export function AdminCategoriesPage() {
 
                 {/* Table */}
                 <div className="w-full flex-1">
-                  <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                  {/* Mobile List */}
+                  <div className="md:hidden space-y-2.5">
+                    {cats.map((c, i) => {
+                      const color = c.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
+                      return (
+                        <div key={c.id} className="rounded-xl border border-gray-100 bg-gray-50/70 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-gray-400 font-bold w-4 shrink-0">{i + 1}</span>
+                              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />
+                              <span className="font-bold text-gray-800 truncate">{c.name}</span>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <span className="font-extrabold text-gray-900">{c.count.toLocaleString()}</span>
+                              <span className="ml-1.5 text-[11px] text-gray-500">({c.percent}%)</span>
+                            </div>
+                          </div>
+                          <HBar value={c.count} max={maxCount} color={color} />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-100">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-gray-50 text-gray-500">
                         <tr>

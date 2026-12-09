@@ -133,7 +133,7 @@ export async function fetchProducts(params) {
         // แสดงเฉพาะสถานะสินค้าที่ว่างเท่านั้น
         const isSold = p.status === "sold" || p.statusId === 3 || p.status_id === 3;
         const isReserved = p.status === "reserved" || p.statusId === 2 || p.status_id === 2 || String(p.statusName).includes("จอง");
-        return !isSold && !isReserved;
+        return !isSold && !isReserved && p.status !== "hidden" && p.statusId !== 4 && p.status_id !== 4 && !p.hasBuyerReceived && !p.hasCompletedTransaction && !p.buyer_received && !p.buyerReceived;
       });
 
     // กรองสินค้าของผู้ใช้ที่ระบุออก (เช่น สินค้าของตัวเองในหน้าตลาด)

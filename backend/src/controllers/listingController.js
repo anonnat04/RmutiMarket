@@ -32,6 +32,12 @@ function mapProductToListing(p) {
   else if (statusIdNum === 1) uiStatus = "active";
   else uiStatus = prodStatus.code === "SOLD" ? "sold" : (prodStatus.code === "RESERVED" ? "reserved" : "active");
 
+  const txs = Array.isArray(p.transactions) ? p.transactions : [];
+  const hasBuyerReceived = txs.some((tx) => Boolean(tx.buyer_received));
+  const hasCompletedTransaction = txs.some(
+    (tx) => Number(tx.status_id) === 3 || Boolean(tx.buyer_received) || Boolean(tx.seller_handed_over)
+  );
+
   const formattedCat = p.categories ? formatCategory(p.categories) : null;
   const sellerUsername = (seller.username || p.users?.username || "").replace(/^@+/, "").trim();
 
@@ -53,6 +59,9 @@ function mapProductToListing(p) {
     status_id: p.status_id,
     statusCode: prodStatus.code,
     statusName: prodStatus.name,
+    buyer_received: hasBuyerReceived,
+    hasBuyerReceived,
+    hasCompletedTransaction,
     view_count: p.view_count || 0,
     viewCount: p.view_count || 0,
     wishlist_count: p.wishlist_count || 0,
@@ -126,6 +135,7 @@ async function getListings(req, res, next) {
       .from("products")
       .select(`
         id, title, price, description, view_count, created_at, updated_at,
+        transactions(id, status_id, buyer_received, seller_handed_over),
         category_id, condition_id, status_id, seller_id,
         categories(id, name),
         product_conditions(id, name),
@@ -204,7 +214,14 @@ async function getListings(req, res, next) {
     const listings = (data || [])
       .filter((p) => {
         const score = p.users?.trust_score ?? 100;
-        return score >= 50;
+        if (score < 50) return false;
+        if (status === "available" || !status) {
+          const txs = Array.isArray(p.transactions) ? p.transactions : [];
+          if (txs.some((tx) => Number(tx.status_id) === 3 || Boolean(tx.buyer_received) || Boolean(tx.seller_handed_over))) {
+            return false;
+          }
+        }
+        return true;
       })
       .map(mapProductToListing);
     res.json({ listings, total: count ?? listings.length, page: parseInt(page), limit: parseInt(limit) });
@@ -229,6 +246,7 @@ async function getListingById(req, res, next) {
       .from("products")
       .select(`
         id, title, price, description, view_count, created_at, updated_at,
+        transactions(id, status_id, buyer_received, seller_handed_over),
         category_id, condition_id, status_id, seller_id,
         categories(id, name),
         product_conditions(id, name),
@@ -357,6 +375,7 @@ async function updateListing(req, res, next) {
       .eq("id", prodId)
       .select(`
         id, title, price, description, view_count, created_at, updated_at,
+        transactions(id, status_id, buyer_received, seller_handed_over),
         category_id, condition_id, status_id, seller_id,
         categories(id, name),
         product_conditions(id, name),
@@ -486,6 +505,7 @@ async function getMyListings(req, res, next) {
       .from("products")
       .select(`
         id, seller_id, title, price, description, view_count, created_at, updated_at,
+        transactions(id, status_id, buyer_received, seller_handed_over),
         category_id, condition_id, status_id,
         categories(id, name),
         product_status(id, name),

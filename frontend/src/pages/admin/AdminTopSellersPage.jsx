@@ -239,13 +239,13 @@ export function AdminTopSellersPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/admin"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-white border border-gray-200 text-gray-600 hover:text-orange-500 transition-colors shadow-2xs"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white border border-gray-200 text-gray-600 hover:text-orange-500 transition-colors shadow-2xs"
             aria-label="กลับไปแดชบอร์ด"
           >
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <h1 className="text-xl font-extrabold text-gray-900 flex items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-extrabold text-gray-900 flex items-center gap-2">
               <Trophy size={22} className="text-yellow-500" />
               ผู้ขายที่มีจำนวนการขายสูงสุด (Top Sellers)
             </h1>
@@ -255,7 +255,7 @@ export function AdminTopSellersPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap w-full sm:w-auto items-center justify-between sm:justify-end gap-2">
           <div className="flex rounded-xl border border-gray-200 bg-white p-1 text-xs font-bold">
             <button
               type="button"
@@ -296,32 +296,32 @@ export function AdminTopSellersPage() {
       ) : (
         <>
           {/* KPI Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100">
                   <ShoppingBag size={18} className="text-orange-500" />
                 </div>
                 <div>
                   <p className="text-[11px] text-gray-500">ขายสำเร็จทั้งหมด</p>
-                  <p className="text-2xl font-black text-gray-900">{summary.totalDeals.toLocaleString()} รายการ</p>
+                  <p className="text-lg sm:text-2xl font-black text-gray-900">{summary.totalDeals.toLocaleString()} รายการ</p>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100">
                   <Banknote size={18} className="text-emerald-600" />
                 </div>
                 <div>
                   <p className="text-[11px] text-gray-500">มูลค่าการขายรวม</p>
-                  <p className="text-2xl font-black text-gray-900">฿{summary.totalRevenue.toLocaleString()}</p>
+                  <p className="text-lg sm:text-2xl font-black text-gray-900">฿{summary.totalRevenue.toLocaleString()}</p>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-gray-100 bg-white p-3.5 sm:p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-yellow-100">
                   <Users size={18} className="text-yellow-600" />
@@ -347,7 +347,7 @@ export function AdminTopSellersPage() {
             <>
               {/* Charts Grid */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="lg:col-span-2 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                <div className="lg:col-span-2 rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-sm">
                   <h2 className="mb-4 flex items-center gap-2.5 text-sm font-bold text-gray-900">
                     <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-50">
                       <BarChart3 size={18} className="text-orange-500" />
@@ -357,7 +357,7 @@ export function AdminTopSellersPage() {
                   <SellerBarChart items={sortedSellers} metric={metric} />
                 </div>
 
-                <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+                <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-sm">
                   <h2 className="mb-4 flex items-center gap-2.5 text-sm font-bold text-gray-900">
                     <span className="flex h-9 w-9 items-center justify-center rounded-full bg-yellow-50">
                       <Trophy size={18} className="text-yellow-500" />
@@ -369,15 +369,73 @@ export function AdminTopSellersPage() {
               </div>
 
               {/* Full Table */}
-              <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-                <div className="mb-4 flex items-center justify-between">
+              <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-sm">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-gray-900">อันดับผู้ขายทั้งหมด ({sortedSellers.length} คน)</h2>
                   <Link to="/admin/users" className="text-xs font-semibold text-orange-500 hover:underline">
                     ไปหน้าจัดการผู้ใช้ →
                   </Link>
                 </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                {/* Mobile Card List */}
+                <div className="md:hidden space-y-2.5">
+                  {sortedSellers.map((s, i) => {
+                    const pct =
+                      metric === 'revenue'
+                        ? Math.max(4, Math.round(((s.revenue || 0) / maxRevenue) * 100))
+                        : Math.max(4, Math.round(((s.dealCount || 0) / maxDeals) * 100));
+                    const sharePct =
+                      metric === 'revenue'
+                        ? summary.totalRevenue
+                          ? Math.round(((s.revenue || 0) / summary.totalRevenue) * 100)
+                          : 0
+                        : summary.totalDeals
+                        ? Math.round(((s.dealCount || 0) / summary.totalDeals) * 100)
+                        : 0;
+                    const barColor = CHART_COLORS[i % CHART_COLORS.length];
+
+                    return (
+                      <div key={s.id} className="rounded-xl border border-gray-100 bg-gray-50/70 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-5 flex justify-center shrink-0">
+                              {i < 3 ? (
+                                <Crown size={16} className={RANK_CROWN[i]} fill="currentColor" />
+                              ) : (
+                                <span className="text-xs font-bold text-gray-500">{i + 1}</span>
+                              )}
+                            </div>
+                            <Avatar src={s.avatar} name={s.name} size={34} />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-gray-900 truncate">{s.name}</p>
+                              <p className="text-[10px] text-gray-500 truncate">
+                                {[s.username ? `@${s.username}` : null, s.faculty].filter(Boolean).join(' · ') || '-'}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-white border border-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-700">
+                            Score {s.trustScore ?? 100}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs pt-1">
+                          <span className="font-bold text-gray-800">{(s.dealCount || 0).toLocaleString()} รายการ</span>
+                          <span className="font-extrabold text-emerald-600">฿{(s.revenue || 0).toLocaleString()}</span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 flex-1 rounded-full bg-gray-200">
+                            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: barColor }} />
+                          </div>
+                          <span className="text-[10px] font-semibold text-gray-500">{sharePct}%</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-100">
                   <table className="w-full min-w-[680px] text-left text-xs">
                     <thead className="bg-gray-50 text-gray-500">
                       <tr>

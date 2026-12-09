@@ -61,9 +61,20 @@ async function getWantToBuyPosts(req, res, next) {
       `, { count: "exact" })
             .gte("created_at", sevenDaysAgo);
 
-    // ถ้าส่ง exclude_mine="true" และผู้ใช้ล็อกอินอยู่ ให้ซ่อนโพสต์ตามหาของตัวเอง
-    if (req.query.exclude_mine === "true" && req.user?.id) {
+    // ถ้าส่ง only_mine="true" หรือ mine="1" ให้คืนเฉพาะโพสต์ตามหาของตัวเอง
+    if (req.query.only_mine === "true" || req.query.mine === "1") {
+      if (!req.user?.id) {
+        return res.json({ posts: [], total: 0 });
+      }
+      query = query.eq("buyer_id", req.user.id);
+    } else if (req.query.exclude_mine === "true" && req.user?.id) {
+      // ถ้าส่ง exclude_mine="true" และผู้ใช้ล็อกอินอยู่ ให้ซ่อนโพสต์ตามหาของตัวเอง
       query = query.neq("buyer_id", req.user.id);
+    }
+
+    if (req.query.status) {
+      const statusId = getStatusId("wanted_post_status", req.query.status);
+      if (statusId) query = query.eq("status_id", statusId);
     }
 
     if (q) {

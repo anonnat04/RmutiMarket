@@ -54,7 +54,7 @@ function DetailModal({ item, onClose, onDelete, onHide, onRestore }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button onClick={onClose} className="absolute right-4 top-4 rounded-full p-1.5 text-gray-400 hover:bg-gray-100">
@@ -175,7 +175,7 @@ function DetailModal({ item, onClose, onDelete, onHide, onRestore }) {
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               {isHidden ? (
                 <button
                   onClick={() => onRestore(item)}
@@ -491,7 +491,84 @@ export function AdminListingsPage() {
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-3">
+        {loading && !items.length && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            <Loader2 size={16} className="inline animate-spin mr-2" /> กำลังโหลด...
+          </div>
+        )}
+        {!loading && !items.length && !err && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-xs text-gray-400">
+            ไม่พบประกาศสินค้า
+          </div>
+        )}
+        {items.map((l) => (
+          <div key={l.id} className="rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm space-y-3">
+            <div className="flex gap-3">
+              <button onClick={() => setDetail(l)} className="relative shrink-0">
+                <Thumb
+                  src={(l.images && l.images[0]) || l.primary_image || l.image_url}
+                  alt={l.title}
+                  className="h-20 w-20 rounded-xl"
+                />
+                {l.images && l.images.length > 1 && (
+                  <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                    {l.images.length}
+                  </span>
+                )}
+              </button>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-bold text-sm text-gray-900 line-clamp-1">{l.title}</p>
+                  <StatusBadge status={l.status} label={l.status_label} />
+                </div>
+                <p className="text-base font-black text-orange-500">{fmtPrice(l.price)}</p>
+                <p className="text-[11px] text-gray-500 truncate">
+                  {[l.category, l.product_conditions?.name || l.condition_name || l.conditionName || (l.condition === 'new' ? 'มือหนึ่ง' : (l.condition === 'used_good' || l.condition === 'used_normal' ? 'มือสอง' : l.condition))].filter(Boolean).join(' · ') || '-'}
+                </p>
+                <p className="text-[11px] text-gray-400 truncate">
+                  ผู้ขาย: <span className="font-medium text-gray-700">{l.seller_name}</span> · {fmtDate(l.created_at)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+              <button
+                onClick={() => setDetail(l)}
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white py-2 text-xs font-bold text-gray-700 hover:border-orange-300 hover:text-orange-500 transition-colors"
+              >
+                <Eye size={13} /> ตรวจสอบ
+              </button>
+              {l.status === 'hidden' ? (
+                <button
+                  disabled={restoringId === l.id}
+                  onClick={() => handleRestore(l)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-500 hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <RotateCcw size={13} /> แสดง
+                </button>
+              ) : (
+                <button
+                  onClick={() => setToHide(l)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50 py-2 text-xs font-bold text-amber-700 hover:bg-amber-500 hover:text-white transition-colors"
+                >
+                  <EyeOff size={13} /> ซ่อน
+                </button>
+              )}
+              <button
+                onClick={() => setToDelete(l)}
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 py-2 text-xs font-bold text-red-600 hover:bg-red-500 hover:text-white transition-colors"
+              >
+                <Trash2 size={13} /> ลบ
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full min-w-[900px] text-left text-xs">
           <thead className="border-b border-gray-100 bg-gray-50 text-gray-500">
             <tr>
@@ -597,7 +674,7 @@ export function AdminListingsPage() {
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between text-xs text-gray-500">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-gray-500">
         <span>
           แสดง {items.length} จาก {total.toLocaleString()} รายการ
         </span>
