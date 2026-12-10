@@ -12,9 +12,8 @@ import {
   MessageCircle,
   Sparkles,
   ShoppingBag,
-  ArrowDownWideNarrow,
-  ArrowUpNarrowWide,
-  RotateCcw
+  RotateCcw,
+  ChevronDown
 } from "lucide-react";
 import { categories } from "@/constants/categories";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -75,11 +74,11 @@ function isActiveWantToBuyPost(p) {
 }
 
 const PRICE_PRESETS = [
-  { label: "ทุกราคา", min: null, max: null },
-  { label: "ต่ำกว่า ฿200", min: null, max: 200 },
-  { label: "฿200 - ฿500", min: 200, max: 500 },
-  { label: "฿500 - ฿1,000", min: 500, max: 1000 },
-  { label: "มากกว่า ฿1,000", min: 1000, max: null },
+  { key: "all", label: "ทุกราคา", min: null, max: null },
+  { key: "under_200", label: "ต่ำกว่า ฿200", min: null, max: 200 },
+  { key: "200_500", label: "฿200 - ฿500", min: 200, max: 500 },
+  { key: "500_1000", label: "฿500 - ฿1,000", min: 500, max: 1000 },
+  { key: "over_1000", label: "มากกว่า ฿1,000", min: 1000, max: null },
 ];
 
 export function ProductListPage() {
@@ -99,6 +98,7 @@ export function ProductListPage() {
   const [conditionFilter, setConditionFilter] = useState(searchParams.get("condition") || "all");
 
   // ช่วงราคาที่กำหนดเอง
+  const [priceOption, setPriceOption] = useState("all");
   const [minPriceInput, setMinPriceInput] = useState("");
   const [maxPriceInput, setMaxPriceInput] = useState("");
   const [appliedMinPrice, setAppliedMinPrice] = useState(null);
@@ -291,6 +291,21 @@ export function ProductListPage() {
     return list;
   }, [wantToBuyPosts, sortBy, appliedMinPrice, appliedMaxPrice, isMyPost]);
 
+  // การเลือกช่วงราคาจาก dropdown
+  const handlePriceOptionChange = (val) => {
+    setPriceOption(val);
+    if (val === "custom") {
+      setShowFilters(true);
+      return;
+    }
+    const preset = PRICE_PRESETS.find((p) => p.key === val) || PRICE_PRESETS[0];
+    setShowFilters(false);
+    setMinPriceInput(preset.min !== null ? String(preset.min) : "");
+    setMaxPriceInput(preset.max !== null ? String(preset.max) : "");
+    setAppliedMinPrice(preset.min);
+    setAppliedMaxPrice(preset.max);
+  };
+
   // การกดใช้ช่วงราคา
   const handleApplyPriceFilter = (e) => {
     if (e) e.preventDefault();
@@ -301,6 +316,8 @@ export function ProductListPage() {
   };
 
   const handleResetPriceFilter = () => {
+    setPriceOption("all");
+    setShowFilters(false);
     setMinPriceInput("");
     setMaxPriceInput("");
     setAppliedMinPrice(null);
@@ -374,200 +391,145 @@ export function ProductListPage() {
         </button>
       </div>
 
-      {/* ─── แถบเรียงลำดับราคาและตัวกรอง (Sort & Filter Toolbar) ─── */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-2.5 sm:p-3.5 shadow-xs space-y-2.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
-          <span className="text-xs font-bold text-gray-500 shrink-0 hidden sm:inline-flex items-center gap-1 mr-1">
-            <SlidersHorizontal size={13} />
-            เรียง:
-          </span>
-
-          {/* ปุ่ม ล่าสุด */}
-          <button
-            onClick={() => setSortBy("newest")}
-            className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-              sortBy === "newest"
-                ? "bg-[#f95721] text-white shadow-xs"
-                : "bg-gray-50 text-gray-600 border border-gray-200 hover:bg-orange-50 hover:text-[#f95721]"
-            }`}
-          >
-            <Clock size={12} />
-            <span>ล่าสุด</span>
-          </button>
-
-          {/* ปุ่ม ราคาต่ำสุดไปสูงสุด */}
-          <button
-            onClick={() => setSortBy("price_asc")}
-            className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-              sortBy === "price_asc"
-                ? "bg-[#f95721] text-white shadow-xs"
-                : "bg-gray-50 text-gray-600 border border-gray-200 hover:bg-orange-50 hover:text-[#f95721]"
-            }`}
-          >
-            <ArrowUpNarrowWide size={12} />
-            <span>ราคาต่ำ → สูง</span>
-          </button>
-
-          {/* ปุ่ม ราคาสูงสุดไปต่ำสุด */}
-          <button
-            onClick={() => setSortBy("price_desc")}
-            className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-              sortBy === "price_desc"
-                ? "bg-[#f95721] text-white shadow-xs"
-                : "bg-gray-50 text-gray-600 border border-gray-200 hover:bg-orange-50 hover:text-[#f95721]"
-            }`}
-          >
-            <ArrowDownWideNarrow size={12} />
-            <span>ราคาสูง → ต่ำ</span>
-          </button>
-
-          {/* ปุ่มเปิดแผงกรองช่วงราคา */}
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ml-auto ${
-              hasPriceFilter || showFilters
-                ? "bg-orange-50 text-[#f95721] border border-orange-300"
-                : "bg-gray-50 text-gray-600 border border-gray-200 hover:bg-gray-100"
-            }`}
-          >
-            <Banknote size={13} />
-            <span>{hasPriceFilter ? "กำลังกรองราคา" : "ช่วงราคา..."}</span>
-          </button>
-        </div>
-
-        {/* ─── ตัวกรองสภาพสินค้า: ทั้งหมด / มือหนึ่ง / มือสอง ─── */}
-        {activeTab === "products" && (
-          <div className="flex items-center gap-1.5 pt-2 border-t border-gray-100 overflow-x-auto scrollbar-hide">
-            <span className="text-xs font-bold text-gray-500 shrink-0 inline-flex items-center gap-1 mr-1">
-              <Sparkles size={13} className="text-[#f95721]" />
-              สภาพสินค้า:
-            </span>
-
-            <button
-              type="button"
-              onClick={() => {
-                setConditionFilter("all");
-                const next = new URLSearchParams(searchParams);
-                next.delete("condition");
-                setSearchParams(next);
-              }}
-              className={`shrink-0 inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                conditionFilter === "all"
-                  ? "bg-gray-900 text-white shadow-xs"
-                  : "bg-gray-50 text-gray-600 border border-gray-200 hover:bg-gray-100"
-              }`}
-            >
-              ทั้งหมด
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setConditionFilter("new");
-                const next = new URLSearchParams(searchParams);
-                next.set("condition", "new");
-                setSearchParams(next);
-              }}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                conditionFilter === "new"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-emerald-400"></span>
-              <span>มือหนึ่ง (ของใหม่)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setConditionFilter("used");
-                const next = new URLSearchParams(searchParams);
-                next.set("condition", "used");
-                setSearchParams(next);
-              }}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all whitespace-nowrap ${
-                conditionFilter === "used"
-                  ? "bg-orange-500 text-white shadow-xs"
-                  : "bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-orange-400"></span>
-              <span>มือสอง</span>
-            </button>
+      {/* ─── แถบเรียงลำดับราคาและตัวกรองแบบ Option ─── */}
+      <div className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-3.5 shadow-xs space-y-2.5">
+        <div
+          className={`grid gap-2 ${
+            activeTab === "products" ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
+          }`}
+        >
+          {/* ตัวเลือกเรียงลำดับ */}
+          <div className="min-w-0">
+            <label htmlFor="product-sort-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
+              <SlidersHorizontal size={12} className="text-[#f95721] shrink-0" />
+              <span className="truncate">เรียงลำดับ</span>
+            </label>
+            <div className="relative">
+              <select
+                id="product-sort-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="w-full appearance-none rounded-xl border border-gray-200 bg-gray-50 pl-3 pr-8 py-2 text-xs font-bold text-gray-800 outline-none focus:border-[#f95721] focus:bg-white transition-colors"
+              >
+                <option value="newest">ล่าสุด</option>
+                <option value="price_asc">ราคาต่ำ → สูง</option>
+                <option value="price_desc">ราคาสูง → ต่ำ</option>
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            </div>
           </div>
-        )}
 
-        {/* ─── แผงกำหนดช่วงราคา (Min - Max Price Range) ─── */}
-        {showFilters && (
-          <div className="pt-3 border-t border-gray-100 space-y-2.5 animate-fade-in">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-gray-600">ช่วงราคาที่ต้องการ:</span>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">฿</span>
-                  <input
-                    type="number"
-                    value={minPriceInput}
-                    onChange={(e) => setMinPriceInput(e.target.value)}
-                    placeholder="ต่ำสุด"
-                    className="w-24 pl-6 pr-2 py-1.5 rounded-xl border border-gray-200 text-xs text-ink-900 outline-none focus:border-[#f95721]"
-                  />
-                </div>
-                <span className="text-gray-400 text-xs">-</span>
-                <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">฿</span>
-                  <input
-                    type="number"
-                    value={maxPriceInput}
-                    onChange={(e) => setMaxPriceInput(e.target.value)}
-                    placeholder="สูงสุด"
-                    className="w-24 pl-6 pr-2 py-1.5 rounded-xl border border-gray-200 text-xs text-ink-900 outline-none focus:border-[#f95721]"
-                  />
-                </div>
-                <button
-                  onClick={handleApplyPriceFilter}
-                  className="rounded-xl bg-[#f95721] text-white px-3 py-1.5 text-xs font-bold hover:bg-orange-600 transition-colors shadow-2xs"
+          {/* ตัวเลือกสภาพสินค้า (เฉพาะแท็บสินค้า) */}
+          {activeTab === "products" && (
+            <div className="min-w-0">
+              <label htmlFor="product-condition-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
+                <Sparkles size={12} className="text-[#f95721] shrink-0" />
+                <span className="truncate">สภาพสินค้า</span>
+              </label>
+              <div className="relative">
+                <select
+                  id="product-condition-select"
+                  value={conditionFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setConditionFilter(val);
+                    const next = new URLSearchParams(searchParams);
+                    if (val === "all") next.delete("condition");
+                    else next.set("condition", val);
+                    setSearchParams(next);
+                  }}
+                  className={`w-full appearance-none rounded-xl border pl-3 pr-8 py-2 text-xs font-bold outline-none transition-colors ${
+                    conditionFilter === "new"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 focus:bg-white"
+                      : conditionFilter === "used"
+                      ? "border-orange-200 bg-orange-50 text-orange-700 focus:bg-white"
+                      : "border-gray-200 bg-gray-50 text-gray-800 focus:border-[#f95721] focus:bg-white"
+                  }`}
                 >
-                  ใช้ตัวกรอง
-                </button>
-                {hasPriceFilter && (
-                  <button
-                    onClick={handleResetPriceFilter}
-                    className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-red-500 transition-colors py-1.5 px-2"
-                  >
-                    <RotateCcw size={12} />
-                    <span>ล้างราคา</span>
-                  </button>
-                )}
+                  <option value="all">ทั้งหมด</option>
+                  <option value="new">มือหนึ่ง (ของใหม่)</option>
+                  <option value="used">มือสอง</option>
+                </select>
+                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               </div>
             </div>
+          )}
 
-            {/* ปุ่มลัดช่วงราคา */}
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {PRICE_PRESETS.map((preset, idx) => {
-                const isSelected = appliedMinPrice === preset.min && appliedMaxPrice === preset.max;
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setMinPriceInput(preset.min ? String(preset.min) : "");
-                      setMaxPriceInput(preset.max ? String(preset.max) : "");
-                      setAppliedMinPrice(preset.min);
-                      setAppliedMaxPrice(preset.max);
-                    }}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                      isSelected
-                        ? "bg-orange-500 text-white shadow-2xs"
-                        : "bg-gray-100 text-gray-600 hover:bg-orange-50 hover:text-[#f95721]"
-                    }`}
-                  >
+          {/* ตัวเลือกช่วงราคา */}
+          <div className={activeTab === "products" ? "col-span-2 sm:col-span-1 min-w-0" : "min-w-0"}>
+            <label htmlFor="product-price-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
+              <Banknote size={12} className="text-[#f95721] shrink-0" />
+              <span className="truncate">ช่วงราคา</span>
+            </label>
+            <div className="relative">
+              <select
+                id="product-price-select"
+                value={priceOption}
+                onChange={(e) => handlePriceOptionChange(e.target.value)}
+                className={`w-full appearance-none rounded-xl border pl-3 pr-8 py-2 text-xs font-bold outline-none transition-colors ${
+                  hasPriceFilter || priceOption === "custom"
+                    ? "border-orange-300 bg-orange-50 text-[#f95721] focus:bg-white"
+                    : "border-gray-200 bg-gray-50 text-gray-800 focus:border-[#f95721] focus:bg-white"
+                }`}
+              >
+                {PRICE_PRESETS.map((preset) => (
+                  <option key={preset.key} value={preset.key}>
                     {preset.label}
-                  </button>
-                );
-              })}
+                  </option>
+                ))}
+                <option value="custom">กำหนดช่วงราคาเอง...</option>
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
             </div>
           </div>
+        </div>
+
+        {/* ─── แผงกำหนดช่วงราคาเอง (เมื่อเลือก "กำหนดช่วงราคาเอง...") ─── */}
+        {showFilters && (
+          <form onSubmit={handleApplyPriceFilter} className="pt-2.5 border-t border-gray-100 space-y-2 animate-fade-in">
+            <span className="block text-xs font-semibold text-gray-600">ระบุช่วงราคาที่ต้องการ:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[96px]">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">฿</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={minPriceInput}
+                  onChange={(e) => setMinPriceInput(e.target.value)}
+                  placeholder="ต่ำสุด"
+                  className="w-full pl-6 pr-2 py-1.5 rounded-xl border border-gray-200 text-xs text-ink-900 outline-none focus:border-[#f95721]"
+                />
+              </div>
+              <span className="text-gray-400 text-xs">-</span>
+              <div className="relative flex-1 min-w-[96px]">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">฿</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={maxPriceInput}
+                  onChange={(e) => setMaxPriceInput(e.target.value)}
+                  placeholder="สูงสุด"
+                  className="w-full pl-6 pr-2 py-1.5 rounded-xl border border-gray-200 text-xs text-ink-900 outline-none focus:border-[#f95721]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#f95721] text-white px-3.5 py-1.5 text-xs font-bold hover:bg-orange-600 transition-colors shadow-2xs"
+              >
+                ใช้ตัวกรอง
+              </button>
+              {hasPriceFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetPriceFilter}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-gray-500 hover:text-red-500 transition-colors py-1.5 px-2"
+                >
+                  <RotateCcw size={12} />
+                  <span>ล้างราคา</span>
+                </button>
+              )}
+            </div>
+          </form>
         )}
       </div>
 
@@ -595,24 +557,26 @@ export function ProductListPage() {
         </div>
       )}
 
-      {/* ─── Active query chip ─── */}
-      {q && (
+      {/* ─── Active query & filter chips ─── */}
+      {(q || hasPriceFilter) && (
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="flex items-center gap-2 rounded-full bg-brand-50 border border-brand-200 px-3.5 py-1 text-xs font-semibold text-brand-700">
-            <Search size={12} />
-            ค้นหา: "{q}"
-            <button
-              onClick={() => {
-                const nextParams = new URLSearchParams(searchParams);
-                nextParams.delete("q");
-                setSearchParams(nextParams);
-              }}
-              className="ml-1 hover:text-red-500 transition-colors"
-              title="ล้างคำค้นหา"
-            >
-              <X size={12} />
-            </button>
-          </span>
+          {q && (
+            <span className="flex items-center gap-2 rounded-full bg-brand-50 border border-brand-200 px-3.5 py-1 text-xs font-semibold text-brand-700">
+              <Search size={12} />
+              ค้นหา: "{q}"
+              <button
+                onClick={() => {
+                  const nextParams = new URLSearchParams(searchParams);
+                  nextParams.delete("q");
+                  setSearchParams(nextParams);
+                }}
+                className="ml-1 hover:text-red-500 transition-colors"
+                title="ล้างคำค้นหา"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          )}
           {hasPriceFilter && (
             <span className="flex items-center gap-1.5 rounded-full bg-orange-100 border border-orange-200 px-3 py-1 text-xs font-bold text-[#f95721]">
               ช่วงราคา: {appliedMinPrice ? `฿${appliedMinPrice}` : "0"} - {appliedMaxPrice ? `฿${appliedMaxPrice}` : "ไม่จำกัด"}
