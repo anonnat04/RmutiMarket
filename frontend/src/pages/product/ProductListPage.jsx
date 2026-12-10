@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import {
   SlidersHorizontal,
@@ -13,7 +13,8 @@ import {
   Sparkles,
   ShoppingBag,
   RotateCcw,
-  ChevronDown
+  ChevronDown,
+  Check
 } from "lucide-react";
 import { categories } from "@/constants/categories";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -80,6 +81,112 @@ const PRICE_PRESETS = [
   { key: "500_1000", label: "฿500 - ฿1,000", min: 500, max: 1000 },
   { key: "over_1000", label: "มากกว่า ฿1,000", min: 1000, max: null },
 ];
+
+function FilterDropdown({
+  label,
+  icon: Icon,
+  value,
+  options,
+  onChange,
+  align = "left",
+  highlightCls = "",
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [open]);
+
+  const selected = options.find((o) => o.value === value) || options[0];
+  const alignCls =
+    align === "right"
+      ? "right-0"
+      : align === "center"
+      ? "left-1/2 -translate-x-1/2"
+      : "left-0";
+
+  return (
+    <div ref={boxRef} className="relative min-w-0">
+      <span className="mb-1 flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-gray-500">
+        {Icon && <Icon size={11} className="text-[#f95721] shrink-0" />}
+        <span className="truncate">{label}</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`flex w-full items-center justify-between gap-1.5 rounded-xl border px-2.5 sm:px-3 py-2 text-xs font-bold transition-all ${
+          open
+            ? "border-[#f95721] bg-white text-[#f95721] ring-2 ring-orange-100"
+            : highlightCls || "border-gray-200 bg-gray-50 text-gray-800 hover:border-orange-200 hover:bg-orange-50/40"
+        }`}
+      >
+        <span className="flex items-center gap-1.5 min-w-0">
+          {selected?.dotCls && (
+            <span className={`h-2 w-2 rounded-full shrink-0 ${selected.dotCls}`} />
+          )}
+          <span className="truncate">{selected?.shortLabel || selected?.label}</span>
+        </span>
+        <ChevronDown
+          size={14}
+          className={`shrink-0 text-gray-400 transition-transform duration-150 ${
+            open ? "rotate-180 text-[#f95721]" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute top-full mt-1.5 z-30 min-w-[170px] w-max max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-1.5 shadow-xl ring-1 ring-black/5 ${alignCls}`}
+        >
+          {options.map((opt) => {
+            const isActive = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                  isActive
+                    ? "bg-orange-50 text-[#f95721] font-bold"
+                    : "text-gray-700 font-medium hover:bg-gray-50"
+                }`}
+              >
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  {opt.dotCls && (
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${opt.dotCls}`} />
+                  )}
+                  <span>{opt.label}</span>
+                </span>
+                {isActive && <Check size={13} className="shrink-0 text-[#f95721]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ProductListPage() {
   const navigate = useNavigate();
@@ -392,96 +499,75 @@ export function ProductListPage() {
       </div>
 
       {/* ─── แถบเรียงลำดับราคาและตัวกรองแบบ Option ─── */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-3.5 shadow-xs space-y-2.5">
+      <div className="rounded-2xl border border-gray-100 bg-white p-2.5 sm:p-3.5 shadow-xs space-y-2.5">
         <div
           className={`grid gap-2 ${
-            activeTab === "products" ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"
+            activeTab === "products" ? "grid-cols-3" : "grid-cols-2"
           }`}
         >
           {/* ตัวเลือกเรียงลำดับ */}
-          <div className="min-w-0">
-            <label htmlFor="product-sort-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
-              <SlidersHorizontal size={12} className="text-[#f95721] shrink-0" />
-              <span className="truncate">เรียงลำดับ</span>
-            </label>
-            <div className="relative">
-              <select
-                id="product-sort-select"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="w-full appearance-none rounded-xl border border-gray-200 bg-gray-50 pl-3 pr-8 py-2 text-xs font-bold text-gray-800 outline-none focus:border-[#f95721] focus:bg-white transition-colors"
-              >
-                <option value="newest">ล่าสุด</option>
-                <option value="price_asc">ราคาต่ำ → สูง</option>
-                <option value="price_desc">ราคาสูง → ต่ำ</option>
-              </select>
-              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            </div>
-          </div>
+          <FilterDropdown
+            label="เรียงลำดับ"
+            icon={SlidersHorizontal}
+            value={sortBy}
+            align="left"
+            onChange={setSortBy}
+            options={[
+              { value: "newest", label: "ล่าสุด" },
+              { value: "price_asc", label: "ราคาต่ำ → สูง", shortLabel: "ต่ำ → สูง" },
+              { value: "price_desc", label: "ราคาสูง → ต่ำ", shortLabel: "สูง → ต่ำ" },
+            ]}
+          />
 
           {/* ตัวเลือกสภาพสินค้า (เฉพาะแท็บสินค้า) */}
           {activeTab === "products" && (
-            <div className="min-w-0">
-              <label htmlFor="product-condition-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
-                <Sparkles size={12} className="text-[#f95721] shrink-0" />
-                <span className="truncate">สภาพสินค้า</span>
-              </label>
-              <div className="relative">
-                <select
-                  id="product-condition-select"
-                  value={conditionFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setConditionFilter(val);
-                    const next = new URLSearchParams(searchParams);
-                    if (val === "all") next.delete("condition");
-                    else next.set("condition", val);
-                    setSearchParams(next);
-                  }}
-                  className={`w-full appearance-none rounded-xl border pl-3 pr-8 py-2 text-xs font-bold outline-none transition-colors ${
-                    conditionFilter === "new"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 focus:bg-white"
-                      : conditionFilter === "used"
-                      ? "border-orange-200 bg-orange-50 text-orange-700 focus:bg-white"
-                      : "border-gray-200 bg-gray-50 text-gray-800 focus:border-[#f95721] focus:bg-white"
-                  }`}
-                >
-                  <option value="all">ทั้งหมด</option>
-                  <option value="new">มือหนึ่ง (ของใหม่)</option>
-                  <option value="used">มือสอง</option>
-                </select>
-                <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-              </div>
-            </div>
+            <FilterDropdown
+              label="สภาพสินค้า"
+              icon={Sparkles}
+              value={conditionFilter}
+              align="center"
+              highlightCls={
+                conditionFilter === "new"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : conditionFilter === "used"
+                  ? "border-orange-200 bg-orange-50 text-orange-700"
+                  : ""
+              }
+              onChange={(val) => {
+                setConditionFilter(val);
+                const next = new URLSearchParams(searchParams);
+                if (val === "all") next.delete("condition");
+                else next.set("condition", val);
+                setSearchParams(next);
+              }}
+              options={[
+                { value: "all", label: "ทั้งหมด" },
+                { value: "new", label: "มือหนึ่ง (ของใหม่)", shortLabel: "มือหนึ่ง", dotCls: "bg-emerald-500" },
+                { value: "used", label: "มือสอง", dotCls: "bg-orange-500" },
+              ]}
+            />
           )}
 
           {/* ตัวเลือกช่วงราคา */}
-          <div className={activeTab === "products" ? "col-span-2 sm:col-span-1 min-w-0" : "min-w-0"}>
-            <label htmlFor="product-price-select" className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500">
-              <Banknote size={12} className="text-[#f95721] shrink-0" />
-              <span className="truncate">ช่วงราคา</span>
-            </label>
-            <div className="relative">
-              <select
-                id="product-price-select"
-                value={priceOption}
-                onChange={(e) => handlePriceOptionChange(e.target.value)}
-                className={`w-full appearance-none rounded-xl border pl-3 pr-8 py-2 text-xs font-bold outline-none transition-colors ${
-                  hasPriceFilter || priceOption === "custom"
-                    ? "border-orange-300 bg-orange-50 text-[#f95721] focus:bg-white"
-                    : "border-gray-200 bg-gray-50 text-gray-800 focus:border-[#f95721] focus:bg-white"
-                }`}
-              >
-                {PRICE_PRESETS.map((preset) => (
-                  <option key={preset.key} value={preset.key}>
-                    {preset.label}
-                  </option>
-                ))}
-                <option value="custom">กำหนดช่วงราคาเอง...</option>
-              </select>
-              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            </div>
-          </div>
+          <FilterDropdown
+            label="ช่วงราคา"
+            icon={Banknote}
+            value={priceOption}
+            align="right"
+            highlightCls={
+              hasPriceFilter || priceOption === "custom"
+                ? "border-orange-300 bg-orange-50 text-[#f95721]"
+                : ""
+            }
+            onChange={handlePriceOptionChange}
+            options={[
+              ...PRICE_PRESETS.map((preset) => ({
+                value: preset.key,
+                label: preset.label,
+              })),
+              { value: "custom", label: "กำหนดช่วงราคาเอง...", shortLabel: "กำหนดเอง" },
+            ]}
+          />
         </div>
 
         {/* ─── แผงกำหนดช่วงราคาเอง (เมื่อเลือก "กำหนดช่วงราคาเอง...") ─── */}
