@@ -212,7 +212,7 @@ export async function fetchProducts(params) {
     return results;
   } catch (err) {
     console.warn("fetchProducts error:", err);
-    return [];
+    throw err;
   }
 }
 

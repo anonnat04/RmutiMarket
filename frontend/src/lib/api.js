@@ -67,14 +67,25 @@ async function request(path, { method = "GET", body, token } = {}) {
   }
 
   const exec = async () => {
-    const res = await fetch(`${API_BASE}${path}`, {
-      method: normalizedMethod,
-      headers: {
-        "Content-Type": "application/json",
-        ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let res;
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        method: normalizedMethod,
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (networkErr) {
+      const error = new Error(
+        "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ (เซิร์ฟเวอร์อาจกำลังตื่นตัว กรุณารอสักครู่แล้วลองใหม่)"
+      );
+      error.status = 0;
+      error.isNetworkError = true;
+      error.cause = networkErr;
+      throw error;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 429) {

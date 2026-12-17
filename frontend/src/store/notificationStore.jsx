@@ -125,6 +125,8 @@ function mapBackendNotification(n) {
 let notifInflight = false;
 let notifLastFetchedAt = 0;
 let notifRateLimitedUntil = 0;
+let notifBackoffMs = 15000;
+const NOTIF_MIN_PASSIVE_GAP_MS = 25000;
 
 export const useNotificationStore = create()(
   persist(
@@ -138,7 +140,7 @@ export const useNotificationStore = create()(
         if (!token) return;
         const now = Date.now();
         if (now < notifRateLimitedUntil) return;
-        if (!force && now - notifLastFetchedAt < 8000) return;
+        if (!force && now - notifLastFetchedAt < NOTIF_MIN_PASSIVE_GAP_MS) return;
         if (notifInflight) return;
 
         notifInflight = true;
@@ -152,11 +154,13 @@ export const useNotificationStore = create()(
             }));
           }
           notifLastFetchedAt = Date.now();
+          notifBackoffMs = 15000;
           notifRateLimitedUntil = 0;
         } catch (err) {
           if (err?.status === 429) {
             const retryMs = (err?.retryAfter || 15) * 1000;
-            notifRateLimitedUntil = Date.now() + retryMs;
+            notifRateLimitedUntil = Date.now() + Math.max(retryMs, notifBackoffMs);
+            notifBackoffMs = Math.min(notifBackoffMs * 2, 120000);
           }
           console.warn('Could not fetch notifications:', err?.message || err);
         } finally {

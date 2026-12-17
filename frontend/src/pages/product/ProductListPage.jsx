@@ -14,7 +14,9 @@ import {
   ShoppingBag,
   RotateCcw,
   ChevronDown,
-  Check
+  Check,
+  AlertCircle,
+  RefreshCw
 } from "lucide-react";
 import { categories } from "@/constants/categories";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -217,6 +219,8 @@ export function ProductListPage() {
   const [products, setProducts] = useState([]);
   const [wantToBuyPosts, setWantToBuyPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
   const user = useAuthStore((s) => s.user);
   const myId = user?.id ? String(user.id) : null;
@@ -252,11 +256,13 @@ export function ProductListPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadError("");
     setProducts([]);
     setWantToBuyPosts([]);
     const category = categories.find((c) => c.slug === activeSlug);
 
     // 1. ดึงสินค้าของคนอื่นที่ยังว่างอยู่เท่านั้น
+    let productErrMsg = "";
     const productPromise = fetchProducts({
       includeSold: false,
       categoryId: category?.id,
@@ -269,6 +275,9 @@ export function ProductListPage() {
       max_price: appliedMaxPrice,
       excludeUserId: myId,
       excludeUsername: myUsername,
+    }).catch((err) => {
+      productErrMsg = err?.message || "โหลดรายการสินค้าไม่สำเร็จ";
+      return [];
     });
 
     // 2. ดึงโพสต์ตามหาสินค้าของคนอื่นที่ยังเปิดตามหาอยู่เท่านั้น
@@ -278,66 +287,71 @@ export function ProductListPage() {
     if (category && category.id !== "all" && category.id !== "cat-1") {
       wtbParams.category = category.slug || category.id;
     }
+    let wtbErrMsg = "";
     const wtbPromise = api.getWantToBuyPosts(wtbParams).catch((err) => {
       console.warn("Could not load WTB posts in search:", err);
+      wtbErrMsg = err?.message || "โหลดโพสต์ตามหาสินค้าไม่สำเร็จ";
       return { posts: [] };
     });
 
-    Promise.all([productPromise, wtbPromise]).then(([prods, wtbRes]) => {
-      if (cancelled) return;
-      const fetchedProducts = (prods || []).filter(
-        (p) => !isMyProduct(p) && isAvailableProduct(p)
-      );
-      setProducts(fetchedProducts);
+    Promise.all([productPromise, wtbPromise])
+      .then(([prods, wtbRes]) => {
+        if (cancelled) return;
+        const fetchedProducts = (prods || []).filter(
+          (p) => !isMyProduct(p) && isAvailableProduct(p)
+        );
+        setProducts(fetchedProducts);
 
-      // รวมโพสต์ตามหาจาก backend
-      const dbList = (wtbRes?.posts || [])
-        .filter(isActiveWantToBuyPost)
-        .map((p) => {
-          const statusCode = String(p.statusCode || p.status || p.wanted_post_status?.code || "").toLowerCase();
-          const mappedStatus =
-            statusCode === "cancelled" || p.status_id === 3
-              ? "cancelled"
-              : statusCode === "matched" || statusCode === "completed" || p.status_id === 2
-              ? "resolved"
-              : statusCode === "expired" || p.status_id === 4
-              ? "expired"
-              : "active";
-          return {
-            id: p.id,
-            buyer_id: p.buyer_id,
-            title: p.title,
-            description: p.description,
-            budget: p.budget_max || p.budget_min || 0,
-            categoryId: p.categories?.slug || (p.category_id ? `cat-${p.category_id}` : "others"),
-            categoryName: p.categories?.name || "ทั่วไป",
-            author: {
-              id: p.users?.id || p.buyer_id,
-              name: p.users?.display_name || p.users?.username || "สมาชิก RMUTI",
-              username: p.users?.username || null,
-              avatarUrl: p.users?.avatar_url || p.users?.profile_image_url || null,
-              trustScore: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
-              trust_score: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
-            },
-            createdAt: p.created_at,
-            status: mappedStatus,
-          };
-        });
+        // รวมโพสต์ตามหาจาก backend
+        const dbList = (wtbRes?.posts || [])
+          .filter(isActiveWantToBuyPost)
+          .map((p) => {
+            const statusCode = String(p.statusCode || p.status || p.wanted_post_status?.code || "").toLowerCase();
+            const mappedStatus =
+              statusCode === "cancelled" || p.status_id === 3
+                ? "cancelled"
+                : statusCode === "matched" || statusCode === "completed" || p.status_id === 2
+                ? "resolved"
+                : statusCode === "expired" || p.status_id === 4
+                ? "expired"
+                : "active";
+            return {
+              id: p.id,
+              buyer_id: p.buyer_id,
+              title: p.title,
+              description: p.description,
+              budget: p.budget_max || p.budget_min || 0,
+              categoryId: p.categories?.slug || (p.category_id ? `cat-${p.category_id}` : "others"),
+              categoryName: p.categories?.name || "ทั่วไป",
+              author: {
+                id: p.users?.id || p.buyer_id,
+                name: p.users?.display_name || p.users?.username || "สมาชิก RMUTI",
+                username: p.users?.username || null,
+                avatarUrl: p.users?.avatar_url || p.users?.profile_image_url || null,
+                trustScore: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
+                trust_score: Number(p.users?.trust_score ?? p.users?.trustScore ?? 100),
+              },
+              createdAt: p.created_at,
+              status: mappedStatus,
+            };
+          });
 
-      const scopedWtbList = dbList.filter((p) => !isMyPost(p));
-      setWantToBuyPosts(scopedWtbList);
+        const scopedWtbList = dbList.filter((p) => !isMyPost(p));
+        setWantToBuyPosts(scopedWtbList);
+        setLoadError(productErrMsg || wtbErrMsg || "");
 
-      // ถ้าค้นหาแล้วไม่พบสินค้า แต่พบโพสต์ตามหา และไม่ได้ระบุ type มาชัดเจน ให้สลับแท็บไปที่โพสต์ตามหาอัตโนมัติ
-      if (q && !searchParams.get("type") && fetchedProducts.length === 0 && scopedWtbList.length > 0) {
-        setActiveTab("wantToBuy");
-      }
-
-      setLoading(false);
-    });
+        // ถ้าค้นหาแล้วไม่พบสินค้า แต่พบโพสต์ตามหา และไม่ได้ระบุ type มาชัดเจน ให้สลับแท็บไปที่โพสต์ตามหาอัตโนมัติ
+        if (q && !searchParams.get("type") && fetchedProducts.length === 0 && scopedWtbList.length > 0) {
+          setActiveTab("wantToBuy");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername, isMyPost, isMyProduct]);
+  }, [activeSlug, q, sortBy, conditionFilter, appliedMinPrice, appliedMaxPrice, searchParams, myId, myUsername, isMyPost, isMyProduct, reloadTick]);
 
   // รายการสินค้าที่จะแสดง: กรองสินค้าของตัวเอง, สภาพสินค้า (มือหนึ่ง/มือสอง), สินค้าที่ขายแล้ว, ผู้ขายที่ Trust Score < 50 ออก และเรียงตามเวลาที่ลงขายล่าสุด
   const displayedProducts = useMemo(() => {
@@ -671,6 +685,26 @@ export function ProductListPage() {
               </button>
             </span>
           )}
+        </div>
+      )}
+
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-800"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle size={16} className="shrink-0 text-amber-600" />
+            {loadError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-amber-800 border border-amber-200 hover:bg-amber-100/60 transition-colors"
+          >
+            <RefreshCw size={13} />
+            ลองใหม่
+          </button>
         </div>
       )}
 

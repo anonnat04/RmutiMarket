@@ -245,12 +245,21 @@ export function ChatPage() {
 
   useEffect(() => {
     if (!user?.id) return undefined;
-    const tick = () => document.visibilityState === "visible" && refreshRef.current();
-    const timer = window.setInterval(tick, 30000);
-    window.addEventListener("focus", tick);
+    let lastTickAt = Date.now();
+    const runRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastTickAt < 25000) return;
+      lastTickAt = now;
+      refreshRef.current();
+    };
+    const timer = window.setInterval(() => {
+      if (!getSocket().connected) runRefresh();
+    }, 60000);
+    window.addEventListener("focus", runRefresh);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", tick);
+      window.removeEventListener("focus", runRefresh);
     };
   }, [user?.id]);
 

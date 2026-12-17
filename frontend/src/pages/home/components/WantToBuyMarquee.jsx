@@ -31,9 +31,13 @@ export function WantToBuyMarquee() {
 
   const [dbPosts, setDbPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
+    setLoading(true);
+    setLoadError('');
     api.getWantToBuyPosts()
       .then((res) => {
         if (!isMounted) return;
@@ -57,10 +61,13 @@ export function WantToBuyMarquee() {
               isDb: true,
             }));
           setDbPosts(mapped);
+        } else {
+          setDbPosts([]);
         }
       })
       .catch((err) => {
         console.warn('Could not load WTB posts from database:', err);
+        if (isMounted) setLoadError(err?.message || 'โหลดโพสต์ตามหาสินค้าไม่สำเร็จ');
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -69,7 +76,7 @@ export function WantToBuyMarquee() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   // ดึงโพสต์จริงจาก Database โดยกรองโพสต์ของตัวเองออก และกรองผู้โพสต์ที่ Trust Score < 50 ออก
   const realPosts = useMemo(() => {
@@ -88,6 +95,23 @@ export function WantToBuyMarquee() {
     // เบิ้ล 2 เท่า สำหรับ -50% translateX loop
     return [...base, ...base];
   }, [realPosts]);
+
+  if (!loading && loadError && realPosts.length === 0) {
+    return (
+      <div className="relative overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/80 shadow-xs p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-800">
+          <span className="font-medium">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="inline-flex items-center rounded-xl bg-white px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200 hover:bg-amber-100/60 transition-colors"
+          >
+            ลองใหม่
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // ถ้ายังไม่มีโพสต์ในฐานข้อมูล ให้แสดงแถบต้อนรับเชิญชวนโพสต์ตามหา เพื่อไม่ให้แถบหายไปจากหน้าแรก
   if (!loading && realPosts.length === 0) {

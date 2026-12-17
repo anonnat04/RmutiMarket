@@ -9,7 +9,7 @@ let debounceTimer = null;
 let lastFetchedAt = 0;
 let rateLimitedUntil = 0;
 let backoffMs = 15000;
-const MIN_PASSIVE_GAP_MS = 10000;
+const MIN_PASSIVE_GAP_MS = 30000;
 
 export const useChatStore = create((set, get) => ({
   unreadCount: 0,
@@ -44,7 +44,7 @@ export const useChatStore = create((set, get) => ({
     } catch (err) {
       if (err?.status === 429) {
         const retryMs = err?.retryAfter ? err.retryAfter * 1000 : backoffMs;
-        rateLimitedUntil = Date.now() + retryMs;
+        rateLimitedUntil = Date.now() + Math.max(retryMs, backoffMs);
         backoffMs = Math.min(backoffMs * 2, 120000);
         set({ rateLimitMessage: err?.message || 'คำขอมากเกินไปชั่วคราว กรุณารอสักครู่' });
       }
@@ -131,23 +131,27 @@ if (typeof window !== 'undefined') {
   }, 60000);
 
   window.addEventListener('focus', () => {
-    useChatStore.getState().scheduleFetch(400);
+    if (!socket.connected || Date.now() - lastFetchedAt >= MIN_PASSIVE_GAP_MS) {
+      useChatStore.getState().scheduleFetch(400);
+    }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'visible' && (!socket.connected || Date.now() - lastFetchedAt >= MIN_PASSIVE_GAP_MS)) {
       useChatStore.getState().scheduleFetch(400);
     }
   });
 }
 
-// Refresh the badge immediately after login/account switch, not only on the
-// first Socket.IO connection (which can happen before authentication finishes).
+// Refresh the badge immediately after login/account switch, not on initial hydration
+// (hydration + socket connect already trigger scheduleFetch cleanly without bypassing MIN_PASSIVE_GAP_MS).
 useAuthStore.subscribe((state, previousState) => {
   if (state.token !== previousState.token) {
     if (!state.token) {
       useChatStore.getState().setUnreadCount(0);
-    } else {
+    } else if (previousState.isHydrated) {
       useChatStore.getState().fetchUnreadCount({ force: true });
+    } else {
+      useChatStore.getState().scheduleFetch(200);
     }
   }
 });

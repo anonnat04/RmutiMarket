@@ -72,8 +72,10 @@ export function WantToBuyPage() {
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [resolveTargetId, setResolveTargetId] = useState(null);
   const [dialogLoading, setDialogLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const fetchDbPosts = async () => {
+    setLoadError('');
     try {
       const res = await api.getWantToBuyPosts();
       if (res?.posts) {
@@ -110,6 +112,7 @@ export function WantToBuyPage() {
       }
     } catch (err) {
       console.warn("Could not fetch backend WTB posts:", err);
+      setLoadError(err?.message || 'ไม่สามารถโหลดโพสต์ตามหาสินค้าได้ในขณะนี้');
     }
   };
 
@@ -354,6 +357,21 @@ export function WantToBuyPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-800"
+        >
+          <span className="font-medium">{loadError}</span>
+          <button
+            type="button"
+            onClick={fetchDbPosts}
+            className="inline-flex items-center rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-amber-800 border border-amber-200 hover:bg-amber-100/60 transition-colors"
+          >
+            ลองใหม่
+          </button>
+        </div>
+      )}
 
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">

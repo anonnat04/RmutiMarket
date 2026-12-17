@@ -29,7 +29,7 @@ const supportRoutes = require("./routes/supportRoutes");
 const myRecordsRoutes = require("./routes/myRecordsRoutes");
 
 // Middleware
-const { globalLimiter } = require("./middleware/rateLimiter");
+const { globalLimiter, readLimiter } = require("./middleware/rateLimiter");
 const { setupChatSocket } = require("./services/chatSocket");
 
 const app = express();
@@ -65,11 +65,13 @@ app.use(helmet({
 app.use(cors({
   origin: checkOrigin,
   credentials: true,
+  exposedHeaders: ["Retry-After", "RateLimit-Reset", "RateLimit-Remaining"],
 }));
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-// Global rate limit (defense in depth)
+// Global rate limit (defense in depth — แยก readLimiter ออกจาก mutation/API หลัก)
+app.use(readLimiter);
 app.use(globalLimiter);
 
 // ── Request Logger (แสดงใน Terminal ทุก Request ที่วิ่งเข้ามา) ───────────

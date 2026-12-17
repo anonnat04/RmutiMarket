@@ -39,14 +39,27 @@ function mapWantedPost(w) {
 // ----------------------------------------------------------------
 // GET /api/want-to-buy  — โพสต์ "อยากได้"
 // ----------------------------------------------------------------
+let lastExpiredWtbCleanupAt = 0;
+const WTB_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+
 async function getWantToBuyPosts(req, res, next) {
   try {
     const { q, category, page = 1, limit = 20 } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    // ลบโพสต์ตามหาที่อายุครบ 7 วันทิ้งอัตโนมัติ
-    await supabase.from("wanted_posts").delete().lt("created_at", sevenDaysAgo);
+    // ลบโพสต์ตามหาที่อายุครบ 7 วันทิ้งอัตโนมัติ (จำกัดให้ทำงานไม่เกินทุก 10 นาที กันยิง DELETE ซ้ำเวลาผู้ใช้เปิดหน้าแรกพร้อมกันหลายคน)
+    const now = Date.now();
+    if (now - lastExpiredWtbCleanupAt >= WTB_CLEANUP_INTERVAL_MS) {
+      lastExpiredWtbCleanupAt = now;
+      supabase
+        .from("wanted_posts")
+        .delete()
+        .lt("created_at", sevenDaysAgo)
+        .then(({ error: cleanupErr }) => {
+          if (cleanupErr) console.warn("[WTB cleanup warning]", cleanupErr.message);
+        });
+    }
 
     let query = supabase
       .from("wanted_posts")

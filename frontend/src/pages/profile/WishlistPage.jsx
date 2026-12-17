@@ -13,16 +13,30 @@ export function WishlistPage() {
   const fetchWishlist = useWishlistStore((s) => s.fetchWishlist);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     fetchWishlist();
   }, []);
 
   useEffect(() => {
-    fetchProducts().then((all) => {
-      setProducts(all.filter((p) => productIds.includes(p.id)));
-      setLoading(false);
-    });
+    let cancelled = false;
+    setLoading(true);
+    setLoadError("");
+    fetchProducts()
+      .then((all) => {
+        if (cancelled) return;
+        setProducts(all.filter((p) => productIds.includes(p.id)));
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err?.message || "ไม่สามารถโหลดรายการโปรดได้ในขณะนี้");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [productIds]);
 
   return (
@@ -47,7 +61,18 @@ export function WishlistPage() {
         </div>
       </div>
 
-      {loading ? (
+      {loadError ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-800 flex items-center justify-between gap-2">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => fetchWishlist()}
+            className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold border border-amber-200 hover:bg-amber-100/60"
+          >
+            ลองใหม่
+          </button>
+        </div>
+      ) : loading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] animate-pulse rounded-2xl bg-gray-100" />

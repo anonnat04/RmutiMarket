@@ -26,9 +26,9 @@ export function HomePage() {
         setProducts(data);
       })
       .catch((err) => {
-        if (err?.status === 429 || err?.isRateLimited) {
-          setRateLimitError(err?.message || 'คำขอมากเกินไปชั่วคราว กรุณารอสักครู่แล้วลองใหม่อีกครั้ง');
-        }
+        setRateLimitError(
+          err?.message || 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณารอสักครู่แล้วลองใหม่อีกครั้ง'
+        );
       })
       .finally(() => {
         setLoading(false);
