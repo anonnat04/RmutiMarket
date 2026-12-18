@@ -42,7 +42,7 @@ async function getMyProfile(req, res, next) {
     const { data: userRaw, error } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, ban_reason, successful_deal_count,
         average_rating, review_count, avatar_url, profile_image_url,
         last_seen_at, email_verified_at, created_at, updated_at,
@@ -302,7 +302,7 @@ async function updateProfile(req, res, next) {
       .update(updates)
       .eq("id", req.user.id)
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, avatar_url, profile_image_url,
         faculties(name), majors(name)
       `)
@@ -505,19 +505,13 @@ async function updateInterests(req, res, next) {
 }
 
 // ----------------------------------------------------------------
-// POST /api/profile/verify-student-card  — ยืนยันบัตรนักศึกษา
+// POST /api/profile/verify-student-card  — ยกเลิกการเก็บข้อมูลรหัสนักศึกษาแล้ว
 // ----------------------------------------------------------------
-async function submitStudentCard(req, res, next) {
-  try {
-    const { studentId, student_id } = req.body;
-    const sId = studentId || student_id;
-    if (sId) {
-      await supabase.from("users").update({ student_id: String(sId).trim() }).eq("id", req.user.id);
-    }
-    res.json({ message: "ส่งข้อมูลยืนยันตัวตนเรียบร้อยแล้ว", success: true });
-  } catch (err) {
-    next(err);
-  }
+async function submitStudentCard(_req, res) {
+  return res.status(410).json({
+    error: "ระบบยกเลิกการเก็บข้อมูลรหัสนักศึกษาแล้ว",
+    success: false,
+  });
 }
 
 // ----------------------------------------------------------------

@@ -33,7 +33,7 @@ function inspectError(err) {
     hint = "ค้นหาข้อมูลไม่พบตามเงื่อนไข (.single() ไม่พบแถวข้อมูล)";
   } else if (errCode === "23505") {
     category = "DATABASE_DUPLICATE_KEY";
-    hint = "ข้อมูลซ้ำ (UNIQUE constraint violation) เช่น อีเมล หรือ รหัสนักศึกษา ซ้ำในระบบ";
+    hint = "ข้อมูลซ้ำ (UNIQUE constraint violation) เช่น อีเมล หรือ ชื่อผู้ใช้ ซ้ำในระบบ";
   } else if (errCode === "23503") {
     category = "DATABASE_FOREIGN_KEY_VIOLATION";
     hint = "ข้อมูลอ้างอิง Foreign Key ไม่ถูกต้อง (เช่น category_id หรือ user_id ไม่มีอยู่จริง)";
@@ -87,7 +87,7 @@ function logErrorToTerminal(err, req = null) {
     console.log(`${COLORS.bold}🌐 Endpoint Request:${COLORS.reset}  ${COLORS.cyan}${req.method} ${req.originalUrl || req.url}${COLORS.reset}`);
     console.log(`${COLORS.bold}📍 Client IP:${COLORS.reset}         ${req.ip || req.connection?.remoteAddress}`);
     if (req.user) {
-      console.log(`${COLORS.bold}👤 ผู้ใช้งาน (User ID):${COLORS.reset} ${req.user.id} (${req.user.email || req.user.student_id})`);
+      console.log(`${COLORS.bold}👤 ผู้ใช้งาน (User ID):${COLORS.reset} ${req.user.id} (${req.user.email || req.user.username || "-"})`);
     }
     if (req.query && Object.keys(req.query).length > 0) {
       console.log(`${COLORS.bold}🔍 Query Params:${COLORS.reset}      ${JSON.stringify(req.query)}`);

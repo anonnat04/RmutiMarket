@@ -1,12 +1,3 @@
-const { STUDENT_ID_REGEX } = require("../config/constants");
-
-/**
- * Validate RMUTI Student ID format (67172310611-6)
- */
-function isValidStudentId(studentId) {
-  return typeof studentId === "string" && STUDENT_ID_REGEX.test(studentId.trim());
-}
-
 /**
  * Check if email belongs to allowed university domains
  */
@@ -66,7 +57,6 @@ async function verifyTurnstile(token, ip) {
 }
 
 module.exports = {
-  isValidStudentId,
   isEmailDomainAllowed,
   isStrongUserPassword,
   isStrongAdminPassword,

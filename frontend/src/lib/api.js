@@ -131,7 +131,6 @@ export const api = {
         username: form.username,
         firstName: form.firstName,
         lastName: form.lastName,
-        studentId: form.studentId,
         email: form.email,
         phone: form.phone,
         password: form.password,

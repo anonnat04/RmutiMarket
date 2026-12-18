@@ -127,7 +127,7 @@ async function getUsers(req, res, next) {
     let query = supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, ban_reason, successful_deal_count,
         average_rating, review_count, avatar_url, profile_image_url,
         last_seen_at, email_verified_at, created_at, updated_at,
@@ -137,7 +137,7 @@ async function getUsers(req, res, next) {
 
     if (q) {
       const cleanQ = q.trim();
-      query = query.or(`username.ilike.%${cleanQ}%,full_name.ilike.%${cleanQ}%,student_id.ilike.%${cleanQ}%,university_email.ilike.%${cleanQ}%`);
+      query = query.or(`username.ilike.%${cleanQ}%,full_name.ilike.%${cleanQ}%,university_email.ilike.%${cleanQ}%`);
     }
 
     if (status && status !== "all") {
@@ -170,7 +170,7 @@ async function getUserDetail(req, res, next) {
     const { data: userRaw, error } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, ban_reason, successful_deal_count,
         average_rating, review_count, avatar_url, profile_image_url,
         last_seen_at, email_verified_at, created_at, updated_at,
@@ -432,7 +432,6 @@ async function deleteUserAccount(targetUid, reason = "ลบบัญชีผ�
         university_email: `deleted_${uid}@deleted.invalid`,
         email: `deleted_${uid}@deleted.invalid`,
         phone: null,
-        student_id: null,
         avatar_url: null,
         profile_image_url: null,
         bio: null,

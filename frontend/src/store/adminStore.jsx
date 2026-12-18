@@ -5,7 +5,6 @@ const INITIAL_USERS = [
   {
     id: 'u-1',
     name: 'นายกนก วัฒนา',
-    studentId: '6401012345678',
     email: 'kanok.wa@rmuti.ac.th',
     faculty: 'วิศวกรรมศาสตร์และเทคโนโลยี',
     role: 'user',
@@ -18,7 +17,6 @@ const INITIAL_USERS = [
   {
     id: 'u-2',
     name: 'นางสาวพิมพ์ชนก ใจดี',
-    studentId: '6502023456789',
     email: 'pimchanok.ja@rmuti.ac.th',
     faculty: 'บริหารธุรกิจ',
     role: 'user',
@@ -31,7 +29,6 @@ const INITIAL_USERS = [
   {
     id: 'u-3',
     name: 'นายสมชาย หลอกลวง (ต้องสงสัย)',
-    studentId: '6303034567890',
     email: 'scammer.fake@rmuti.ac.th',
     faculty: 'วิทยาศาสตร์และศิลปศาสตร์',
     role: 'user',

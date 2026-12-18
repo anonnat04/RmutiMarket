@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { ChevronRight, User } from "lucide-react";
 import { Eyebrow, Field, TextInput, PasswordInput, PrimaryButton } from "../ui";
-import { UNIVERSITY_EMAIL_REGEX, STUDENT_ID_REGEX, formatStudentId } from "../../lib/utils";
+import { UNIVERSITY_EMAIL_REGEX } from "../../lib/utils";
 import { api } from "../../lib/api";
 
 const isValidLogin = (v) => {
   const clean = (v || "").trim();
-  return UNIVERSITY_EMAIL_REGEX.test(clean) || STUDENT_ID_REGEX.test(clean) || /^\d{12,13}$/.test(clean);
+  return UNIVERSITY_EMAIL_REGEX.test(clean) || /^[a-zA-Z0-9_]{3,30}$/.test(clean);
 };
 
 export default function LoginView({ goTo }) {
@@ -17,13 +17,7 @@ export default function LoginView({ goTo }) {
   const [err, setErr] = useState("");
 
   const handleIdentifierChange = (e) => {
-    const val = e.target.value;
-    // หากพิมพ์เฉพาะตัวเลข (รหัสนักศึกษา) ให้จัดฟอร์แมต 11 หลัก - 1 หลัก อัตโนมัติ
-    if (!val.includes("@") && /^\d/.test(val)) {
-      setIdentifier(formatStudentId(val));
-    } else {
-      setIdentifier(val);
-    }
+    setIdentifier(e.target.value);
     if (err) setErr("");
   };
 
@@ -31,7 +25,7 @@ export default function LoginView({ goTo }) {
     e.preventDefault();
     setErr("");
     if (!isValidLogin(identifier)) {
-      setErr("กรุณากรอกรหัสนักศึกษา (เช่น 67172310611-6) หรืออีเมลมหาวิทยาลัย (@rmuti.ac.th)");
+      setErr("กรุณากรอกชื่อผู้ใช้ (Username) หรืออีเมลมหาวิทยาลัย (@rmuti.ac.th)");
       return;
     }
     if (!password) {
@@ -91,10 +85,10 @@ export default function LoginView({ goTo }) {
       <p className="text-[13.5px] text-[#6B6B6B] mb-7">เข้าสู่ระบบเพื่อใช้งานตลาดซื้อขายภายในมหาวิทยาลัย</p>
 
       <form onSubmit={submit}>
-        <Field label="รหัสนักศึกษา / อีเมลมหาวิทยาลัย" error={err}>
+        <Field label="ชื่อผู้ใช้ / อีเมลมหาวิทยาลัย" error={err}>
           <TextInput
             icon={User}
-            placeholder="เช่น 67172310611-6 หรือ name@rmuti.ac.th"
+            placeholder="เช่น somchai_rmuti หรือ name@rmuti.ac.th"
             value={identifier}
             onChange={handleIdentifierChange}
             maxLength={50}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { ChevronRight, User, CreditCard, Mail, Building2, BookOpen, Phone, AtSign } from "lucide-react";
+import { ChevronRight, User, Mail, Building2, BookOpen, Phone, AtSign } from "lucide-react";
 import { Eyebrow, Field, TextInput, PasswordInput, PasswordMeter, Select, Stepper, PrimaryButton } from "../ui";
-import { isValidUserPassword, UNIVERSITY_EMAIL_REGEX, formatStudentId, isValidStudentId } from "../../lib/utils";
+import { isValidUserPassword, UNIVERSITY_EMAIL_REGEX } from "../../lib/utils";
 import { api } from "../../lib/api";
 import { TermsModal } from "./TermsModal";
 
@@ -10,7 +10,6 @@ export default function RegisterView({ goTo }) {
     firstName: "",
     lastName: "",
     username: "",
-    studentId: "",
     email: "",
     faculty: "",
     major: "",
@@ -140,21 +139,6 @@ export default function RegisterView({ goTo }) {
     });
   };
 
-  // จัดฟอร์แมตรหัสนักศึกษา 11 หลัก - 1 หลัก อัตโนมัติขณะพิมพ์ พร้อมตรวจความถูกต้องทันที
-  const handleStudentIdChange = (e) => {
-    const formatted = formatStudentId(e.target.value);
-    setForm((f) => ({ ...f, studentId: formatted }));
-    setErrors((prev) => {
-      const next = { ...prev };
-      if (isValidStudentId(formatted)) {
-        delete next.studentId;
-      } else if (formatted.length >= 13) {
-        next.studentId = "รหัสนักศึกษาไม่ถูกต้อง ต้องเป็น 11 หลัก ตามด้วยขีดและ 1 หลัก";
-      }
-      return next;
-    });
-  };
-
   const validate = () => {
     const e = {};
     if (!form.firstName.trim()) {
@@ -173,9 +157,6 @@ export default function RegisterView({ goTo }) {
       e.username = "กรุณากรอกชื่อผู้ใช้ (Username)";
     } else if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
       e.username = "ชื่อผู้ใช้ต้องเป็นตัวอักษรภาษาอังกฤษ ตัวเลข หรือขีดล่าง (_) ความยาว 3-30 ตัวอักษร";
-    }
-    if (!isValidStudentId(form.studentId)) {
-      e.studentId = "รหัสนักศึกษาต้องเป็นเลข 11 หลัก ตามด้วยขีด (-) และเลขตัวสุดท้าย (เช่น 67172310600-0)";
     }
     if (!UNIVERSITY_EMAIL_REGEX.test(form.email)) {
       e.email = "กรุณาใช้อีเมลมหาวิทยาลัยที่เป็นโดเมน @rmuti.ac.th";
@@ -216,21 +197,24 @@ export default function RegisterView({ goTo }) {
       <h1 className="font-[Kanit] font-bold text-[24px] text-[#1A1A1A] mb-1">
         สมัครสมาชิก <span className="text-[#E8631C]">RmutiMarket</span>
       </h1>
-      <p className="text-[13.5px] text-[#6B6B6B] mb-6">สร้างบัญชีเพื่อใช้งานตลาดซื้อขายภายในมหาวิทยาลัย</p>
+      <p className="text-[13.5px] text-[#6B6B6B] mb-2">สร้างบัญชีเพื่อใช้งานตลาดซื้อขายภายในมหาวิทยาลัย</p>
+      <p className="text-[12px] text-[#8C8C8C] mb-5">
+        <span className="text-red-500 font-semibold">*</span> ข้อมูลที่จำเป็นต้องกรอก
+      </p>
 
       <Stepper current={1} />
 
       <form onSubmit={submit}>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="ชื่อ" error={errors.firstName}>
+          <Field label="ชื่อ" required error={errors.firstName}>
             <TextInput icon={User} value={form.firstName} onChange={set("firstName")} placeholder="ระบุชื่อ (ภาษาไทย)" error={!!errors.firstName} />
           </Field>
-          <Field label="นามสกุล" error={errors.lastName}>
+          <Field label="นามสกุล" required error={errors.lastName}>
             <TextInput icon={User} value={form.lastName} onChange={set("lastName")} placeholder="ระบุนามสกุล (ภาษาไทย)" error={!!errors.lastName} />
           </Field>
         </div>
 
-        <Field label="ชื่อผู้ใช้ (Username)" error={errors.username}>
+        <Field label="ชื่อผู้ใช้ (Username)" required error={errors.username}>
           <TextInput
             icon={AtSign}
             value={form.username}
@@ -244,26 +228,12 @@ export default function RegisterView({ goTo }) {
           </p>
         </Field>
 
-        <Field label="รหัสนักศึกษา (11 หลัก - 1 หลัก)" error={errors.studentId}>
-          <TextInput
-            icon={CreditCard}
-            value={form.studentId}
-            onChange={handleStudentIdChange}
-            placeholder="เช่น 67172310600-0"
-            maxLength={13}
-            error={!!errors.studentId}
-          />
-          <p className="text-[11.5px] text-[#8C8C8C] mt-1">
-            พิมพ์เลข 11 หลัก ระบบจะใส่ขีด (-) ให้โดยอัตโนมัติก่อนใส่เลขตัวสุดท้าย
-          </p>
-        </Field>
-
-        <Field label="อีเมลมหาวิทยาลัย" error={errors.email}>
+        <Field label="อีเมลมหาวิทยาลัย" required error={errors.email}>
           <TextInput icon={Mail} type="email" value={form.email} onChange={set("email")} placeholder="เช่น name@rmuti.ac.th" error={!!errors.email} />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="คณะ" error={errors.faculty}>
+          <Field label="คณะ" required error={errors.faculty}>
             <Select
               icon={Building2}
               value={form.facultyId || ""}
@@ -277,7 +247,7 @@ export default function RegisterView({ goTo }) {
               ))}
             </Select>
           </Field>
-          <Field label="สาขา" error={errors.major}>
+          <Field label="สาขา" required error={errors.major}>
             <Select
               icon={BookOpen}
               value={form.majorId || ""}
@@ -295,16 +265,16 @@ export default function RegisterView({ goTo }) {
           </Field>
         </div>
 
-        <Field label="เบอร์โทรศัพท์" error={errors.phone}>
+        <Field label="เบอร์โทรศัพท์" required error={errors.phone}>
           <TextInput icon={Phone} value={form.phone} onChange={set("phone")} placeholder="เช่น 0812345678" error={!!errors.phone} />
         </Field>
 
-        <Field label="รหัสผ่าน" error={errors.password}>
+        <Field label="รหัสผ่าน" required error={errors.password}>
           <PasswordInput value={form.password} onChange={set("password")} placeholder="อย่างน้อย 8 ตัวอักษร" />
           <PasswordMeter value={form.password} />
         </Field>
 
-        <Field label="ยืนยันรหัสผ่าน" error={errors.confirm}>
+        <Field label="ยืนยันรหัสผ่าน" required error={errors.confirm}>
           <PasswordInput value={form.confirm} onChange={set("confirm")} placeholder="กรอกรหัสผ่านอีกครั้ง" />
         </Field>
 
@@ -340,6 +310,7 @@ export default function RegisterView({ goTo }) {
             >
               นโยบายความเป็นส่วนตัว
             </button>
+            <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>
           </div>
         </div>
         {errors.terms && <p className="text-[12px] text-[#C0392B] mb-3">{errors.terms}</p>}

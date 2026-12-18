@@ -500,7 +500,7 @@ export function AdminWantedPostsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ค้นหาชื่อโพสต์, รายละเอียด, ชื่อผู้โพสต์, รหัสนักศึกษา/อีเมล..."
+            placeholder="ค้นหาชื่อโพสต์, รายละเอียด, ชื่อผู้โพสต์, อีเมล..."
             className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-8 py-2 text-xs outline-none focus:border-orange-400 focus:bg-white transition-colors"
           />
           {search && (

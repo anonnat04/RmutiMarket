@@ -5,7 +5,7 @@ import logoFull from "../../assets/logo.png";
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Kanit:wght@600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap');`;
 
 const FEATURES = [
-  { icon: ShieldCheck, title: "ปลอดภัย", desc: "ยืนยันตัวตนด้วยบัตรนักศึกษา" },
+  { icon: ShieldCheck, title: "ปลอดภัย", desc: "ยืนยันตัวตนด้วยอีเมลมหาวิทยาลัย" },
   { icon: MapPin, title: "นัดรับสินค้า", desc: "จุดนัดรับปลอดภัยในมหาวิทยาลัย" },
   { icon: Star, title: "Trust Score & รีวิว", desc: "ซื้อขายกับผู้ใช้ที่น่าเชื่อถือ" },
   { icon: MessageCircle, title: "แชทง่าย", desc: "คุยต่อรองสะดวก ปลอดภัย" },
@@ -54,7 +54,7 @@ function BrandPanel({ variant }) {
                 มหาวิทยาลัย
               </h2>
               <p className="text-[#5B4A3D] text-[12.5px] leading-relaxed [text-shadow:0_1px_10px_rgba(255,255,255,0.5)]">
-                ยืนยันตัวตนด้วยอีเมลและรหัสนักศึกษา นัดรับของที่จุดนัดปลอดภัย
+                ยืนยันตัวตนด้วยอีเมลมหาวิทยาลัย นัดรับของที่จุดนัดปลอดภัย
               </p>
             </>
           ) : (

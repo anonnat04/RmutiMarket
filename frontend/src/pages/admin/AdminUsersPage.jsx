@@ -196,7 +196,7 @@ export function AdminUsersPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ค้นหาชื่อ, username, รหัสนักศึกษา, อีเมล, เบอร์โทร..."
+            placeholder="ค้นหาชื่อ, username, อีเมล, เบอร์โทร..."
             className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-4 py-2 text-xs text-gray-900 outline-none focus:border-orange-400 focus:bg-white transition-colors"
           />
         </div>
@@ -233,7 +233,7 @@ export function AdminUsersPage() {
         )}
         {users.map((u) => {
           const banned = u.status === 'banned';
-          const verified = u.verification_level === 'student_id_verified';
+          const verified = u.verification_level === 'email_verified';
           const name = u.display_name || u.full_name || u.username;
           return (
             <div
@@ -267,12 +267,12 @@ export function AdminUsersPage() {
 
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 p-3 text-[11px]">
                 <div>
-                  <span className="text-gray-400">รหัส นศ.</span>
-                  <p className="font-mono font-semibold text-gray-800">{u.student_id || '-'}</p>
-                </div>
-                <div>
                   <span className="text-gray-400">Trust Score</span>
                   <p className={`font-extrabold ${trustCls(u.trust_score)}`}>{u.trust_score}/100</p>
+                </div>
+                <div>
+                  <span className="text-gray-400">สมัครเมื่อ</span>
+                  <p className="font-medium text-gray-700">{fmtDate(u.created_at)}</p>
                 </div>
                 <div className="col-span-2">
                   <span className="text-gray-400">คณะ/สาขา</span>
@@ -285,13 +285,9 @@ export function AdminUsersPage() {
                     <Phone size={11} className="text-gray-400" /> {u.phone}
                   </div>
                 )}
-                <div>
+                <div className="col-span-2">
                   <span className="text-gray-400">กิจกรรม</span>
                   <p className="font-medium text-gray-700">ขาย {u.listings_count} · สำเร็จ {u.trades_count}</p>
-                </div>
-                <div>
-                  <span className="text-gray-400">สมัครเมื่อ</span>
-                  <p className="font-medium text-gray-700">{fmtDate(u.created_at)}</p>
                 </div>
               </div>
 
@@ -372,7 +368,7 @@ export function AdminUsersPage() {
 
             {users.map((u) => {
               const banned = u.status === 'banned';
-              const verified = u.verification_level === 'student_id_verified';
+              const verified = u.verification_level === 'email_verified';
               const name = u.display_name || u.full_name || u.username;
               return (
                 <tr
@@ -401,9 +397,6 @@ export function AdminUsersPage() {
                         )}
                         <div className="text-[11px] text-gray-500">
                           {u.university_email || u.email}
-                        </div>
-                        <div className="text-[10px] text-gray-400 font-mono">
-                          รหัส นศ: {u.student_id || '-'}
                         </div>
                       </div>
                     </div>

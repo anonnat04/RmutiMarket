@@ -17,7 +17,7 @@ const {
   sendOtpEmail,
 } = require("../services/otpService");
 const {
-  isValidStudentId,
+
   isEmailDomainAllowed,
   isStrongUserPassword,
   verifyTurnstile,
@@ -119,7 +119,7 @@ async function getFacultiesAndMajors(req, res, next) {
 async function register(req, res, next) {
   const {
     fullName, firstName, lastName, username, phone, email, password,
-    studentId, displayName, faculty, major,
+    displayName, faculty, major,
     termsAccepted, turnstileToken,
   } = req.body;
 
@@ -151,9 +151,9 @@ async function register(req, res, next) {
     if (!isStrongUserPassword(password))
       return res.status(400).json({ error: "รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร และประกอบด้วยตัวอักษรพิมพ์เล็กและพิมพ์ใหญ่" });
 
-    const cleanStudentId = (studentId || "").trim();
-    if (!isValidStudentId(cleanStudentId))
-      return res.status(400).json({ error: "รหัสนักศึกษาต้องเป็นตัวเลข 11 หลักตามด้วยขีดและตัวเลข 1 หลัก (เช่น 67172310611-6)" });
+    // ไม่เก็บและไม่ตรวจสอบรหัสนักศึกษาแล้ว
+
+
 
     // Allowed email domains
     // ⚠️ หมายเหตุ: ตาราง "university_domains" ก็ไม่มีอยู่ใน schema.sql เช่นกัน — ถ้ายังไม่มีตารางนี้จริง
@@ -169,11 +169,11 @@ async function register(req, res, next) {
     // Duplicate check
     const cleanEmail = email.toLowerCase().trim();
     const { data: dupEmail } = await supabase.from("users").select("id").eq("university_email", cleanEmail).limit(1);
-    const { data: dupSid } = await supabase.from("users").select("id").eq("student_id", cleanStudentId).limit(1);
+
     const { data: dupUsername } = await supabase.from("users").select("id").eq("username", cleanUsername).limit(1);
 
     if (dupEmail?.length) return res.status(409).json({ error: "อีเมลมหาวิทยาลัยนี้ถูกใช้งานแล้ว" });
-    if (dupSid?.length) return res.status(409).json({ error: "รหัสนักศึกษานี้มีในระบบแล้ว" });
+
     if (dupUsername?.length) return res.status(409).json({ error: "ชื่อผู้ใช้ (Username) นี้ถูกใช้งานแล้ว กรุณาเลือกชื่ออื่น" });
 
     let resolvedFacultyId = 1;
@@ -204,7 +204,7 @@ async function register(req, res, next) {
       .insert({
         username: cleanUsername,
         full_name: resolvedFullName,
-        student_id: cleanStudentId,
+
         university_email: cleanEmail,
         faculty_id: resolvedFacultyId,
         major_id: resolvedMajorId,
@@ -332,7 +332,7 @@ async function verifyOtp(req, res, next) {
     const { data: userRaw } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, avatar_url, profile_image_url,
         email_verified_at, faculties(name), majors(name)
       `)
@@ -374,7 +374,7 @@ async function login(req, res, next) {
   const loginInput = (identifier || email || "").trim();
 
   if (!loginInput || !password)
-    return res.status(400).json({ error: "กรุณากรอกชื่อผู้ใช้/รหัสนักศึกษา/อีเมล และรหัสผ่าน" });
+    return res.status(400).json({ error: "กรุณากรอกชื่อผู้ใช้หรืออีเมล และรหัสผ่าน" });
 
   try {
     // 1. Check Admin (email login only)
@@ -420,19 +420,19 @@ async function login(req, res, next) {
       }
     }
 
-    // 2. Regular user login (studentId, email, or username)
-    const isStudentId = isValidStudentId(loginInput);
+    // 2. Regular user login (email or username)
+
     let userQuery = supabase.from("users").select(`
-      id, username, full_name, university_email, student_id, faculty_id, major_id,
+      id, username, full_name, university_email, faculty_id, major_id,
       phone, password_hash, role, trust_score, status, ban_reason, successful_deal_count,
       average_rating, review_count, avatar_url, profile_image_url, last_seen_at,
       email_verified_at, created_at, updated_at, faculties(id, name, code), majors(id, name, code)
     `);
 
-    if (isStudentId) {
-      userQuery = userQuery.eq("student_id", loginInput);
-    } else if (loginInput.includes("@")) {
+    if (loginInput.includes("@")) {
       userQuery = userQuery.eq("university_email", loginInput.toLowerCase());
+
+
     } else {
       userQuery = userQuery.eq("username", loginInput);
     }
@@ -443,7 +443,7 @@ async function login(req, res, next) {
 
     await supabase.from("login_attempts").insert({ email: loginInput, ip_address: req.ip, success: !!valid });
 
-    if (!valid) return res.status(401).json({ error: "ชื่อผู้ใช้/รหัสนักศึกษา/อีเมล หรือรหัสผ่านไม่ถูกต้อง" });
+    if (!valid) return res.status(401).json({ error: "ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง" });
     if (user.status === "banned") return res.status(403).json({ error: "บัญชีของคุณถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ" });
     if (user.status && user.status !== "active") return res.status(403).json({ error: "บัญชีนี้ไม่ได้อยู่ในสถานะพร้อมใช้งาน" });
 
@@ -622,7 +622,7 @@ async function getMe(req, res, next) {
     const { data: rawUser, error } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, ban_reason, successful_deal_count,
         average_rating, review_count, avatar_url, profile_image_url,
         last_seen_at, email_verified_at, created_at, updated_at,

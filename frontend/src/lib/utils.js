@@ -6,28 +6,6 @@ export function cx(...classNames) {
 
 export const UNIVERSITY_EMAIL_REGEX = /^[^\s@]+@(rmuti\.ac\.th|[a-z0-9.-]+\.rmuti\.ac\.th|gmail\.com)$/i;
 
-// รูปแบบรหัสนักศึกษา มทร.อีสาน: 11 หลัก ตามด้วยขีด (-) และเลขหลักสุดท้าย 1 หลัก (รวม 13 ตัวอักษร) เช่น 67172310611-6
-export const STUDENT_ID_REGEX = /^\d{11}-\d{1}$/;
-
-/**
- * ฟังก์ชันช่วยจัดฟอร์แมตรหัสนักศึกษาอัตโนมัติขณะพิมพ์
- * เมื่อพิมพ์เลขครบ 11 ตัว จะใส่เครื่องหมายขีด (-) ให้อัตโนมัติก่อนพิมพ์ตัวสุดท้าย
- */
-export function formatStudentId(val) {
-  if (!val) return "";
-  // กรองเฉพาะตัวเลข
-  const clean = val.replace(/\D/g, "").slice(0, 12);
-  if (clean.length <= 11) {
-    return clean;
-  }
-  return `${clean.slice(0, 11)}-${clean.slice(11, 12)}`;
-}
-
-export function isValidStudentId(val) {
-  if (!val) return false;
-  return STUDENT_ID_REGEX.test(val.trim());
-}
-
 // รหัสผ่านผู้ใช้: อย่างน้อย 8 ตัวอักษร ไม่มีช่องว่าง และมีตัวอักษรพิมพ์เล็กกับพิมพ์ใหญ่ (ไม่ต้องมีตัวเลขหรืออักขระพิเศษ)
 export const USER_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])\S{8,}$/;
 

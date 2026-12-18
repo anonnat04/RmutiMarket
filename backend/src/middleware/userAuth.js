@@ -47,7 +47,7 @@ async function requireUserAuth(req, res, next) {
     const { data: user, error } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, ban_reason, successful_deal_count,
         average_rating, review_count, avatar_url, profile_image_url,
         last_seen_at, email_verified_at, created_at, updated_at,
@@ -86,7 +86,7 @@ async function optionalAuth(req, res, next) {
     const { data: user } = await supabase
       .from("users")
       .select(`
-        id, username, full_name, university_email, student_id, faculty_id, major_id,
+        id, username, full_name, university_email, faculty_id, major_id,
         phone, role, trust_score, status, avatar_url, profile_image_url,
         email_verified_at, faculties(name), majors(name)
       `)
