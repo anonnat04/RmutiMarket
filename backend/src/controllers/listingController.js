@@ -308,15 +308,29 @@ async function createListing(req, res, next) {
 
     if (pErr) throw pErr;
 
-    if (images && images.length) {
+    if (Array.isArray(images) && images.length > 0) {
       const imgRows = images.slice(0, 5).map((img, i) => ({
         product_id: prod.id,
-        image_url: typeof img === "string" ? img : (img.url || img.imageUrl || img.image_url),
-        is_primary: i === 0,
-      })).filter((r) => r.image_url && !r.image_url.startsWith("blob:"));
+        image_url: typeof img === "string" ? img : (img?.url || img?.imageUrl || img?.image_url),
+        is_primary: typeof img === "object" && img?.isCover !== undefined
+          ? Boolean(img.isCover)
+          : typeof img === "object" && img?.is_cover !== undefined
+          ? Boolean(img.is_cover)
+          : i === 0,
+      })).filter((r) => r.image_url && !String(r.image_url).startsWith("blob:"));
 
-      if (imgRows.length > 0) {
-        await supabase.from("product_images").insert(imgRows);
+      if (imgRows.length === 0) {
+        await supabase.from("products").delete().eq("id", prod.id);
+        return res.status(400).json({ error: "ข้อมูลรูปภาพไม่ถูกต้อง ไม่สามารถบันทึกรูปภาพสินค้าได้" });
+      }
+      if (!imgRows.some((r) => r.is_primary)) {
+        imgRows[0].is_primary = true;
+      }
+
+      const { error: imgErr } = await supabase.from("product_images").insert(imgRows);
+      if (imgErr) {
+        await supabase.from("products").delete().eq("id", prod.id);
+        return res.status(500).json({ error: "บันทึกรูปภาพสินค้าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" });
       }
     }
 
@@ -403,7 +417,8 @@ async function updateListing(req, res, next) {
       }).filter((r) => r.image_url && !r.image_url.startsWith("blob:"));
 
       if (imgRows.length > 0) {
-        await supabase.from("product_images").insert(imgRows);
+        const { error: imgErr } = await supabase.from("product_images").insert(imgRows);
+        if (imgErr) throw imgErr;
       }
     }
 

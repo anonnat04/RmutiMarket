@@ -25,6 +25,105 @@ const txActivityTime = (tx) =>
 const pairKey = (a, b) => [String(a), String(b)].sort().join(":");
 const displayNameOf = (user) => user?.username || user?.full_name || "ผู้ใช้";
 
+// Per-(productId, userPair) in-process mutex to prevent duplicate chat rooms on double-click / concurrent requests
+const _chatPairLocks = new Map();
+async function withChatPairLock(productId, userA, userB, fn) {
+  const key = `${productId}:${pairKey(userA, userB)}`;
+  const prev = _chatPairLocks.get(key) || Promise.resolve();
+  let release;
+  const next = new Promise((resolve) => { release = resolve; });
+  const tail = prev.then(() => next, () => next);
+  _chatPairLocks.set(key, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (_chatPairLocks.get(key) === tail) {
+      _chatPairLocks.delete(key);
+    }
+  }
+}
+
+async function findMatchingConversationIds(pid, userA, userB) {
+  const { data: existing, error: exErr } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("product_id", pid)
+    .order("id", { ascending: true });
+  if (exErr) throw exErr;
+  if (!existing?.length) return [];
+
+  const { data: mems, error: memErr } = await supabase
+    .from("conversation_members")
+    .select("conversation_id, user_id")
+    .in("conversation_id", existing.map((c) => c.id))
+    .in("user_id", [userA, userB]);
+  if (memErr) throw memErr;
+
+  const byConv = new Map();
+  (mems || []).forEach((m) => {
+    const set = byConv.get(m.conversation_id) || new Set();
+    set.add(String(m.user_id));
+    byConv.set(m.conversation_id, set);
+  });
+
+  return existing
+    .map((c) => c.id)
+    .filter((id) => {
+      const set = byConv.get(id);
+      return set && set.has(String(userA)) && set.has(String(userB));
+    });
+}
+
+async function findOrCreateConversationRoom(pid, userA, userB) {
+  return withChatPairLock(pid, userA, userB, async () => {
+    const matched = await findMatchingConversationIds(pid, userA, userB);
+    if (matched.length) {
+      let chosen = matched[0];
+      if (matched.length > 1) {
+        const { data: latest } = await supabase
+          .from("messages")
+          .select("conversation_id")
+          .in("conversation_id", matched)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latest?.conversation_id) chosen = latest.conversation_id;
+      }
+      return { conversationId: chosen, isNew: false };
+    }
+
+    const { data: newConv, error: createErr } = await supabase
+      .from("conversations")
+      .insert({ product_id: pid })
+      .select("id")
+      .single();
+    if (createErr) throw createErr;
+
+    const { error: membersErr } = await supabase.from("conversation_members").insert([
+      { conversation_id: newConv.id, user_id: userA },
+      { conversation_id: newConv.id, user_id: userB },
+    ]);
+    if (membersErr) {
+      await supabase.from("conversations").delete().eq("id", newConv.id);
+      throw membersErr;
+    }
+
+    // ตรวจซ้ำหลังสร้าง เผื่อมีการสร้างพร้อมกันจากคนละ process/request
+    const matchedAfter = await findMatchingConversationIds(pid, userA, userB);
+    if (matchedAfter.length > 1) {
+      const canonicalId = matchedAfter[0];
+      if (Number(canonicalId) !== Number(newConv.id)) {
+        await deleteConversations(newConv.id).catch(() => {});
+        return { conversationId: canonicalId, isNew: false };
+      }
+    }
+
+    return { conversationId: newConv.id, isNew: true };
+  });
+}
+
 function buildDealInfo(product, productTxs, participantsKey) {
   const txList = productTxs || [];
   const pairTxs = participantsKey
@@ -91,36 +190,52 @@ async function getConversations(req, res, next) {
     const ids = rows.map((c) => c.id);
     if (ids.length === 0) return res.json({ conversations: [] });
 
-    const [{ data: allMembers }, { data: msgs }] = await Promise.all([
-      supabase
-        .from("conversation_members")
-        .select("conversation_id, user_id, users(id, username, full_name, profile_image_url)")
-        .in("conversation_id", ids),
-      supabase
-        .from("messages")
-        .select("conversation_id, content, message_type, created_at, sender_id, is_read")
-        .in("conversation_id", ids)
-        .order("created_at", { ascending: false }),
-    ]);
-
-    const lastMsgByConv = {};
-    (msgs || []).forEach((m) => {
-      if (!lastMsgByConv[m.conversation_id]) lastMsgByConv[m.conversation_id] = m;
-    });
     const myMemMap = Object.fromEntries((myMemberships || []).map((m) => [m.conversation_id, m]));
+
+    const { data: allMembers, error: allMemErr } = await supabase
+      .from("conversation_members")
+      .select("conversation_id, user_id, users(id, username, full_name, profile_image_url)")
+      .in("conversation_id", ids);
+    if (allMemErr) throw allMemErr;
+
+    // ดึงเฉพาะข้อความล่าสุด 1 ข้อความ + นับ unread ในฐานข้อมูล ต่อห้อง
+    // (ไม่โหลดข้อความทั้งหมด เพราะ Supabase ตัดผลลัพธ์ที่ 1000 แถวโดยค่าเริ่มต้น)
+    const lastMsgByConv = {};
+    const unreadByConv = {};
+    const BATCH = 10; // จำกัดจำนวนห้องที่ query พร้อมกัน
+    for (let i = 0; i < ids.length; i += BATCH) {
+      await Promise.all(ids.slice(i, i + BATCH).map(async (convId) => {
+        const lastRead = myMemMap[convId]?.last_read_at;
+        let unreadQuery = supabase
+          .from("messages")
+          .select("conversation_id", { count: "exact", head: true })
+          .eq("conversation_id", convId)
+          .neq("sender_id", myId);
+        unreadQuery = lastRead
+          ? unreadQuery.gt("created_at", lastRead)
+          : unreadQuery.eq("is_read", false);
+
+        const [lastRes, unreadRes] = await Promise.all([
+          supabase
+            .from("messages")
+            .select("conversation_id, content, message_type, created_at, sender_id")
+            .eq("conversation_id", convId)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          unreadQuery,
+        ]);
+        if (lastRes.error) throw lastRes.error;
+        if (unreadRes.error) throw unreadRes.error;
+        lastMsgByConv[convId] = lastRes.data?.[0];
+        unreadByConv[convId] = unreadRes.count || 0;
+      }));
+    }
 
     const conversations = rows.map((c) => {
       const members = (allMembers || []).filter((m) => m.conversation_id === c.id);
       const partner = members.find((m) => String(m.user_id) !== String(myId));
-      const lastRead = myMemMap[c.id]?.last_read_at ? new Date(myMemMap[c.id].last_read_at).getTime() : null;
       const last = lastMsgByConv[c.id];
-
-      const unreadCount = (msgs || []).filter(
-        (m) =>
-          m.conversation_id === c.id &&
-          String(m.sender_id) !== String(myId) &&
-          (lastRead != null ? new Date(m.created_at).getTime() > lastRead : m.is_read === false)
-      ).length;
+      const unreadCount = unreadByConv[c.id] || 0;
 
       const product = c.products;
       const coverImage =
@@ -304,66 +419,8 @@ async function createOrGetConversation(req, res, next) {
       return res.status(400).json({ error: "ไม่สามารถแชทกับตัวเองได้" });
     }
 
-    // 1) หาห้องเดิมของสินค้านี้ที่มีสมาชิกครบทั้งสองคน
-    const { data: existing, error: exErr } = await supabase
-      .from("conversations")
-      .select("id")
-      .eq("product_id", pid);
-    if (exErr) throw exErr;
-
-    if (existing?.length) {
-      const { data: mems, error: memErr } = await supabase
-        .from("conversation_members")
-        .select("conversation_id, user_id")
-        .in("conversation_id", existing.map((c) => c.id))
-        .in("user_id", [myId, targetPartnerId]);
-      if (memErr) throw memErr;
-
-      const byConv = new Map();
-      (mems || []).forEach((m) => {
-        const set = byConv.get(m.conversation_id) || new Set();
-        set.add(String(m.user_id));
-        byConv.set(m.conversation_id, set);
-      });
-      const matched = [...byConv.entries()]
-        .filter(([, set]) => set.has(String(myId)) && set.has(String(targetPartnerId)))
-        .map(([id]) => id);
-
-      if (matched.length) {
-        // ถ้ามีหลายห้อง เลือกห้องที่มีข้อความล่าสุด
-        let chosen = matched[0];
-        if (matched.length > 1) {
-          const { data: latest } = await supabase
-            .from("messages")
-            .select("conversation_id")
-            .in("conversation_id", matched)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          if (latest?.conversation_id) chosen = latest.conversation_id;
-        }
-        return res.json({ conversationId: chosen, isNew: false });
-      }
-    }
-
-    // 2) ไม่มี → สร้างใหม่ (ใช้เฉพาะคอลัมน์ที่มีจริง)
-    const { data: newConv, error: createErr } = await supabase
-      .from("conversations")
-      .insert({ product_id: pid })
-      .select("id")
-      .single();
-    if (createErr) throw createErr;
-
-    const { error: membersErr } = await supabase.from("conversation_members").insert([
-      { conversation_id: newConv.id, user_id: myId },
-      { conversation_id: newConv.id, user_id: targetPartnerId },
-    ]);
-    if (membersErr) {
-      await supabase.from("conversations").delete().eq("id", newConv.id);
-      throw membersErr;
-    }
-
-    return res.status(201).json({ conversationId: newConv.id, isNew: true });
+    const result = await findOrCreateConversationRoom(pid, myId, targetPartnerId);
+    return res.status(result.isNew ? 201 : 200).json(result);
   } catch (err) {
     console.error("[createOrGetConversation] error:", err);
     return res.status(500).json({ error: "สร้างห้องแชทไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" });
@@ -521,6 +578,7 @@ module.exports = {
   getConversations,
   getMessages,
   createOrGetConversation,
+  findOrCreateConversationRoom,
   sendMessage,
   deleteConversation,
   deleteConversations,

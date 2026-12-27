@@ -1,7 +1,21 @@
 const { supabase } = require("../config/db");
 const { emitNewMessage } = require("./chatSocket");
+const { findOrCreateConversationRoom } = require("../controllers/chatController");
 
 async function findOrCreateMeetupConversation(txn) {
+  if (txn?.product_id && txn?.buyer_id && txn?.seller_id) {
+    try {
+      const { conversationId } = await findOrCreateConversationRoom(
+        txn.product_id,
+        txn.buyer_id,
+        txn.seller_id
+      );
+      if (conversationId) return conversationId;
+    } catch (err) {
+      console.warn("[meetupChat] findOrCreateConversationRoom warning:", err?.message || err);
+    }
+  }
+
   const { data: convs } = await supabase
     .from("conversations")
     .select("id, product_id")
@@ -68,10 +82,13 @@ async function findOrCreateMeetupConversation(txn) {
 
     if (newConv) {
       conversationId = newConv.id;
-      await supabase.from("conversation_members").insert([
+      const { error: memInsertErr } = await supabase.from("conversation_members").insert([
         { conversation_id: newConv.id, user_id: txn.buyer_id },
         { conversation_id: newConv.id, user_id: txn.seller_id },
-      ]).catch(() => {});
+      ]);
+      if (memInsertErr) {
+        console.warn("[meetupChat] insert conversation_members warning:", memInsertErr.message);
+      }
     } else if (convErr) {
       console.warn("[meetupChat] สร้างห้องแชทไม่สำเร็จ:", convErr?.message);
     }

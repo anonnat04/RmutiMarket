@@ -81,6 +81,20 @@ function emitMeetupUpdate(meetupId, payload) {
   console.log(`📍 [Socket.IO] Realtime meetup update emitted for ${room}`);
 }
 
+async function isConversationClosed(conversationId) {
+  const convId = Number(conversationId);
+  if (!Number.isInteger(convId) || convId <= 0) return false;
+  const { data: conv, error } = await supabase
+    .from("conversations")
+    .select("id, product_id, products(status_id, transactions(status_id))")
+    .eq("id", convId)
+    .maybeSingle();
+  if (error || !conv?.products) return false;
+  if (Number(conv.products.status_id) === 3) return true;
+  const txs = Array.isArray(conv.products.transactions) ? conv.products.transactions : [];
+  return txs.some((tx) => Number(tx.status_id) === 3);
+}
+
 async function isConversationMember(conversationId, userId) {
   const { data: members, error } = await supabase
     .from("conversation_members")
@@ -514,4 +528,5 @@ module.exports = {
   emitNewMessage,
   emitMessagesRead,
   emitMeetupUpdate,
+  isConversationClosed,
 };

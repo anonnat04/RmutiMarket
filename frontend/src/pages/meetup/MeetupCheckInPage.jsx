@@ -824,8 +824,8 @@ export function MeetupCheckInPage() {
     setLoading(true);
     setNotFound(false);
     try {
-      const res = await api.getMyMeetups();
-      const found = (res.meetups || []).find((m) => String(m.id) === String(id));
+      const res = await api.getMeetupById(id);
+      const found = res?.meetup || null;
       if (!found) { setNotFound(true); setMeetup(null); return; }
       const mapped = mapAppointment(found);
       const hydrated = hydrateMeetup(mapped);
@@ -1068,8 +1068,8 @@ export function MeetupCheckInPage() {
       if (pollingInFlightRef.current) return;
       pollingInFlightRef.current = true;
       try {
-        const res = await api.getMyMeetups();
-        const found = (res.meetups || []).find((m) => String(m.id) === String(id));
+        const res = await api.getMeetupById(id);
+        const found = res?.meetup || null;
         if (found) {
           const mapped = mapAppointment(found);
           setMeetup((prev) => {

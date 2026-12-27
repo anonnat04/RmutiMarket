@@ -10,6 +10,7 @@ router.get("/points", meetupController.getMeetupPoints);
 
 // Protected
 router.get("/", requireUserAuth, meetupController.getMyMeetups);
+router.get("/:id", requireUserAuth, meetupController.getMeetupById);
 router.post("/", requireUserAuth, requireTrustScore, meetupController.createMeetup);
 router.post("/:id/accept", requireUserAuth, meetupController.acceptMeetup);
 router.post("/:id/complete", requireUserAuth, meetupController.completeMeetup);

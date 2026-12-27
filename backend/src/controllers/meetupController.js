@@ -54,6 +54,26 @@ function isParticipant(txn, userId) {
   return String(txn.buyer_id) === String(userId) || String(txn.seller_id) === String(userId);
 }
 
+// Per-product in-process mutex to serialize concurrent acceptMeetup requests
+const _productLocks = new Map();
+async function withProductLock(productId, fn) {
+  const key = String(productId);
+  const prev = _productLocks.get(key) || Promise.resolve();
+  let release;
+  const next = new Promise((resolve) => { release = resolve; });
+  const tail = prev.then(() => next, () => next);
+  _productLocks.set(key, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (_productLocks.get(key) === tail) {
+      _productLocks.delete(key);
+    }
+  }
+}
+
 // ระยะทางบนผิวโลก (เมตร) สูตร Haversine
 function haversineMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000;
@@ -711,106 +731,126 @@ async function checkAndProcessNoShows() {
 // ให้เวลา 24 ชั่วโมงหลังเช็คอินครบ สำหรับการกดยืนยันรับ/ส่งมอบสินค้า
 // ถ้าฝ่ายไหนไม่กดยืนยัน จะถือว่าไม่มาตามนัดและโดนตัดคะแนน (NO_SHOW)
 async function closeUnconfirmedDeliveries() {
-  const { data: rows, error } = await supabase.from("appointments")
-    .select("id, transaction_id, status_id, buyer_checked_in_at, seller_checked_in_at, transactions(id, product_id, buyer_id, seller_id, buyer_received, seller_handed_over, status_id)")
-    .in("status_id", [2, 3]).eq("buyer_checked_in", true).eq("seller_checked_in", true);
-  if (error || !rows?.length) return;
+  const PAGE_SIZE = 1000;
+  let lastId = 0;
 
-  const now = Date.now();
-  for (const appt of rows) {
-    const checkedAt = [appt.buyer_checked_in_at, appt.seller_checked_in_at].map((v) => Date.parse(v)).filter(Number.isFinite);
-    if (checkedAt.length !== 2 || now - Math.max(...checkedAt) < 24 * 60 * 60 * 1000) continue;
-    const txn = appt.transactions;
-    if (!txn || Number(txn.status_id) === 4 || Number(txn.status_id) === 5) continue;
+  const { data: unconfirmedStatus } = await supabase
+    .from("transaction_status")
+    .select("id, name")
+    .ilike("name", "%UNCONFIRMED%")
+    .maybeSingle();
+  const unconfirmedId = unconfirmedStatus?.id || 6;
 
-    const buyerConfirmed = Boolean(txn.buyer_received);
-    const sellerConfirmed = Boolean(txn.seller_handed_over);
-
-    if (buyerConfirmed && sellerConfirmed) {
-      if (Number(txn.status_id) !== 3) {
-        await supabase.from("transactions").update({ status_id: 3, completed_at: new Date().toISOString() }).eq("id", txn.id);
-        await supabase.from("appointments").update({ status_id: 3 }).eq("id", appt.id);
-      }
-      continue;
-    }
-
-    const reason = `ไม่กดยืนยันรับ/ส่งมอบสินค้าภายใน 24 ชั่วโมงหลังเช็คอินครบ (ถือว่าไม่มาตามนัด)`;
-    const { data: claimed } = await supabase.from("appointments")
-      .update({ status_id: 5, cancelled_at: new Date().toISOString(), cancellation_reason: reason })
-      .eq("id", appt.id)
+  while (true) {
+    const { data: rows, error } = await supabase
+      .from("appointments")
+      .select("id, transaction_id, status_id, buyer_checked_in_at, seller_checked_in_at, transactions(id, product_id, buyer_id, seller_id, buyer_received, seller_handed_over, status_id)")
       .in("status_id", [2, 3])
-      .select("id");
-    if (!claimed?.length) continue;
+      .eq("buyer_checked_in", true)
+      .eq("seller_checked_in", true)
+      .gt("id", lastId)
+      .order("id", { ascending: true })
+      .limit(PAGE_SIZE);
 
-    if (!buyerConfirmed && txn.buyer_id) {
-      const penalty = await recordPenalty(
-        txn.buyer_id,
-        "NO_SHOW",
-        `ผู้ซื้อไม่กดยืนยันรับสินค้าภายใน 24 ชั่วโมง (ถือว่าไม่มาตามนัด) - นัดหมาย #${appt.id}`,
-        appt.id
-      );
-      await persistAndSendNotification(txn.buyer_id, {
-        type: penalty.penalized ? "penalty" : "meetup_cancelled",
-        title: "⚠️ คุณถูกตัดคะแนนเนื่องจากไม่กดยืนยันรับสินค้า",
-        message: penalty.penalized
-          ? `ระบบหัก ${penalty.pointsDeducted} คะแนนความน่าเชื่อถือ เนื่องจากคุณไม่กดยืนยันรับสินค้าตามกำหนด (ถือว่าไม่มาตามนัด)`
-          : `คุณไม่กดยืนยันรับสินค้าตามกำหนด`,
-        reference_type: "meetup",
-        reference_id: appt.id,
+    if (error || !rows?.length) break;
+    lastId = rows[rows.length - 1].id;
+
+    const now = Date.now();
+    for (const appt of rows) {
+      const checkedAt = [appt.buyer_checked_in_at, appt.seller_checked_in_at].map((v) => Date.parse(v)).filter(Number.isFinite);
+      if (checkedAt.length !== 2 || now - Math.max(...checkedAt) < 24 * 60 * 60 * 1000) continue;
+      const txn = appt.transactions;
+      if (!txn || Number(txn.status_id) === 4 || Number(txn.status_id) === 5) continue;
+
+      const buyerConfirmed = Boolean(txn.buyer_received);
+      const sellerConfirmed = Boolean(txn.seller_handed_over);
+
+      if (buyerConfirmed && sellerConfirmed) {
+        if (Number(txn.status_id) !== 3) {
+          await supabase.from("transactions").update({ status_id: 3, completed_at: new Date().toISOString() }).eq("id", txn.id);
+          await supabase.from("appointments").update({ status_id: 3 }).eq("id", appt.id);
+        }
+        continue;
+      }
+
+      const reason = `ไม่กดยืนยันรับ/ส่งมอบสินค้าภายใน 24 ชั่วโมงหลังเช็คอินครบ (ถือว่าไม่มาตามนัด)`;
+      const { data: claimed } = await supabase.from("appointments")
+        .update({ status_id: 5, cancelled_at: new Date().toISOString(), cancellation_reason: reason })
+        .eq("id", appt.id)
+        .in("status_id", [2, 3])
+        .select("id");
+      if (!claimed?.length) continue;
+
+      if (!buyerConfirmed && txn.buyer_id) {
+        const penalty = await recordPenalty(
+          txn.buyer_id,
+          "NO_SHOW",
+          `ผู้ซื้อไม่กดยืนยันรับสินค้าภายใน 24 ชั่วโมง (ถือว่าไม่มาตามนัด) - นัดหมาย #${appt.id}`,
+          appt.id
+        );
+        await persistAndSendNotification(txn.buyer_id, {
+          type: penalty.penalized ? "penalty" : "meetup_cancelled",
+          title: "⚠️ คุณถูกตัดคะแนนเนื่องจากไม่กดยืนยันรับสินค้า",
+          message: penalty.penalized
+            ? `ระบบหัก ${penalty.pointsDeducted} คะแนนความน่าเชื่อถือ เนื่องจากคุณไม่กดยืนยันรับสินค้าตามกำหนด (ถือว่าไม่มาตามนัด)`
+            : `คุณไม่กดยืนยันรับสินค้าตามกำหนด`,
+          reference_type: "meetup",
+          reference_id: appt.id,
+        });
+      }
+
+      if (!sellerConfirmed && txn.seller_id) {
+        const penalty = await recordPenalty(
+          txn.seller_id,
+          "NO_SHOW",
+          `ผู้ขายไม่กดยืนยันส่งมอบสินค้าภายใน 24 ชั่วโมง (ถือว่าไม่มาตามนัด) - นัดหมาย #${appt.id}`,
+          appt.id
+        );
+        await persistAndSendNotification(txn.seller_id, {
+          type: penalty.penalized ? "penalty" : "meetup_cancelled",
+          title: "⚠️ คุณถูกตัดคะแนนเนื่องจากไม่กดยืนยันส่งมอบสินค้า",
+          message: penalty.penalized
+            ? `ระบบหัก ${penalty.pointsDeducted} คะแนนความน่าเชื่อถือ เนื่องจากคุณไม่กดยืนยันส่งมอบสินค้าตามกำหนด (ถือว่าไม่มาตามนัด)`
+            : `คุณไม่กดยืนยันส่งมอบสินค้าตามกำหนด`,
+          reference_type: "meetup",
+          reference_id: appt.id,
+        });
+      }
+
+      if (buyerConfirmed && !sellerConfirmed && txn.buyer_id) {
+        await persistAndSendNotification(txn.buyer_id, {
+          type: "meetup_cancelled",
+          title: "นัดหมายถูกตัดจบ (ผู้ขายไม่กดยืนยันส่งมอบ)",
+          message: "คุณกดยืนยันรับสินค้าแล้ว แต่ผู้ขายไม่กดยืนยันส่งมอบตามกำหนด ระบบจึงตัดจบนัดหมายและตัดคะแนนผู้ขาย",
+          reference_type: "meetup",
+          reference_id: appt.id,
+        });
+      } else if (sellerConfirmed && !buyerConfirmed && txn.seller_id) {
+        await persistAndSendNotification(txn.seller_id, {
+          type: "meetup_cancelled",
+          title: "นัดหมายถูกตัดจบ (ผู้ซื้อไม่กดยืนยันรับสินค้า)",
+          message: "คุณกดยืนยันส่งมอบสินค้าแล้ว แต่ผู้ซื้อไม่กดยืนยันรับสินค้าตามกำหนด ระบบจึงตัดจบนัดหมายและตัดคะแนนผู้ซื้อ",
+          reference_type: "meetup",
+          reference_id: appt.id,
+        });
+      }
+
+      await supabase.from("transactions").update({ status_id: unconfirmedId, cancelled_at: new Date().toISOString() }).eq("id", txn.id);
+
+      if (!buyerConfirmed && !sellerConfirmed) {
+        await supabase.from("products").update({ status_id: 1 }).eq("id", txn.product_id);
+      }
+
+      emitMeetupUpdate(appt.id, {
+        meetupId: appt.id,
+        status: "no_show",
+        statusCode: "NO_SHOW",
+        buyerId: txn.buyer_id,
+        sellerId: txn.seller_id,
       });
     }
 
-    if (!sellerConfirmed && txn.seller_id) {
-      const penalty = await recordPenalty(
-        txn.seller_id,
-        "NO_SHOW",
-        `ผู้ขายไม่กดยืนยันส่งมอบสินค้าภายใน 24 ชั่วโมง (ถือว่าไม่มาตามนัด) - นัดหมาย #${appt.id}`,
-        appt.id
-      );
-      await persistAndSendNotification(txn.seller_id, {
-        type: penalty.penalized ? "penalty" : "meetup_cancelled",
-        title: "⚠️ คุณถูกตัดคะแนนเนื่องจากไม่กดยืนยันส่งมอบสินค้า",
-        message: penalty.penalized
-          ? `ระบบหัก ${penalty.pointsDeducted} คะแนนความน่าเชื่อถือ เนื่องจากคุณไม่กดยืนยันส่งมอบสินค้าตามกำหนด (ถือว่าไม่มาตามนัด)`
-          : `คุณไม่กดยืนยันส่งมอบสินค้าตามกำหนด`,
-        reference_type: "meetup",
-        reference_id: appt.id,
-      });
-    }
-
-    if (buyerConfirmed && !sellerConfirmed && txn.buyer_id) {
-      await persistAndSendNotification(txn.buyer_id, {
-        type: "meetup_cancelled",
-        title: "นัดหมายถูกตัดจบ (ผู้ขายไม่กดยืนยันส่งมอบ)",
-        message: "คุณกดยืนยันรับสินค้าแล้ว แต่ผู้ขายไม่กดยืนยันส่งมอบตามกำหนด ระบบจึงตัดจบนัดหมายและตัดคะแนนผู้ขาย",
-        reference_type: "meetup",
-        reference_id: appt.id,
-      });
-    } else if (sellerConfirmed && !buyerConfirmed && txn.seller_id) {
-      await persistAndSendNotification(txn.seller_id, {
-        type: "meetup_cancelled",
-        title: "นัดหมายถูกตัดจบ (ผู้ซื้อไม่กดยืนยันรับสินค้า)",
-        message: "คุณกดยืนยันส่งมอบสินค้าแล้ว แต่ผู้ซื้อไม่กดยืนยันรับสินค้าตามกำหนด ระบบจึงตัดจบนัดหมายและตัดคะแนนผู้ซื้อ",
-        reference_type: "meetup",
-        reference_id: appt.id,
-      });
-    }
-
-    const { data: status } = await supabase.from("transaction_status").select("id, name").ilike("name", "%UNCONFIRMED%").maybeSingle();
-    const unconfirmedId = status?.id || 6;
-    await supabase.from("transactions").update({ status_id: unconfirmedId, cancelled_at: new Date().toISOString() }).eq("id", txn.id);
-
-    if (!buyerConfirmed && !sellerConfirmed) {
-      await supabase.from("products").update({ status_id: 1 }).eq("id", txn.product_id);
-    }
-
-    emitMeetupUpdate(appt.id, {
-      meetupId: appt.id,
-      status: "no_show",
-      statusCode: "NO_SHOW",
-      buyerId: txn.buyer_id,
-      sellerId: txn.seller_id,
-    });
+    if (rows.length < PAGE_SIZE) break;
   }
 }
 
@@ -905,22 +945,81 @@ async function getMyMeetups(req, res, next) {
 }
 
 // ----------------------------------------------------------------
+// GET /api/meetups/:id  — รายละเอียดนัดรับเดี่ยว (ไม่จำกัดด้วยหน้า 20 รายการ)
+// ----------------------------------------------------------------
+async function getMeetupById(req, res, next) {
+  try {
+    const meetupId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(meetupId) || meetupId <= 0) {
+      return res.status(404).json({ error: "ไม่พบนัดรับสินค้านี้" });
+    }
+
+    await maybeCheckNoShows();
+
+    const { data: appt, error } = await supabase
+      .from("appointments")
+      .select(`
+        id, transaction_id, appointment_date, appointment_time,
+        location_id, location_detail, meeting_detail, status_id,
+        buyer_checked_in, seller_checked_in, buyer_checked_in_at, seller_checked_in_at,
+        created_at, confirmed_at, created_by, cancelled_at, cancellation_reason,
+        appointment_status(id, name),
+        locations(id, name, description, latitude, longitude),
+        transactions(
+          id, product_id, buyer_id, seller_id, status_id, buyer_received, seller_handed_over,
+          transaction_status(id, name),
+          products(id, title, price, product_images(id, image_url, is_primary)),
+          buyer:users!buyer_id(id, username, full_name, avatar_url, profile_image_url, status),
+          seller:users!seller_id(id, username, full_name, avatar_url, profile_image_url, status),
+          reviews(id, reviewer_id, reviewee_id, rating, comment, created_at)
+        )
+      `)
+      .eq("id", meetupId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!appt || !appt.transactions) {
+      return res.status(404).json({ error: "ไม่พบนัดรับสินค้านี้" });
+    }
+    if (!isParticipant(appt.transactions, req.user.id)) {
+      return res.status(403).json({ error: "คุณไม่มีสิทธิ์เข้าถึงนัดรับนี้" });
+    }
+
+    const t = appt.transactions;
+    if (
+      t.buyer_received &&
+      t.seller_handed_over &&
+      Number(t.status_id) !== 3 &&
+      ![4, 5].includes(Number(t.status_id)) &&
+      ![4, 5].includes(Number(appt.status_id))
+    ) {
+      const nowIso = new Date().toISOString();
+      await supabase.from("transactions").update({ status_id: 3, completed_at: nowIso }).eq("id", t.id);
+      await supabase.from("appointments").update({ status_id: 3 }).eq("id", appt.id);
+      t.status_id = 3;
+      appt.status_id = 3;
+      for (const rev of t.reviews || []) {
+        if (rev.reviewee_id) {
+          await recoverScoreOnDeal(rev.reviewee_id, t.id);
+        }
+      }
+    }
+
+    const mapped = mapAppointment(appt);
+    if (!mapped) {
+      return res.status(404).json({ error: "ไม่พบนัดรับสินค้านี้" });
+    }
+
+    res.json({ meetup: mapped });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ----------------------------------------------------------------
 // Helper: เปิดธุรกรรมใหม่
 // ----------------------------------------------------------------
 async function openNewTransaction(productId, buyerId, sellerId) {
-  const { data: prod, error: pErr } = await supabase
-    .from("products")
-    .select("id, status_id")
-    .eq("id", productId)
-    .single();
-
-  if (pErr || !prod) {
-    return { error: "ไม่พบสินค้า" };
-  }
-  if (Number(prod.status_id) === 3) {
-    return { error: "สินค้านี้ขายแล้ว ไม่สามารถนัดรับได้" };
-  }
-
   const { data: existingTxn } = await supabase
     .from("transactions")
     .select("id, buyer_id, seller_id, status_id, product_id")
@@ -933,6 +1032,22 @@ async function openNewTransaction(productId, buyerId, sellerId) {
 
   if (existingTxn) {
     return { txn: existingTxn };
+  }
+
+  const { data: prod, error: pErr } = await supabase
+    .from("products")
+    .select("id, status_id")
+    .eq("id", productId)
+    .single();
+
+  if (pErr || !prod) {
+    return { error: "ไม่พบสินค้า" };
+  }
+  if (Number(prod.status_id) === 3) {
+    return { error: "สินค้านี้ขายแล้ว ไม่สามารถนัดรับได้" };
+  }
+  if (Number(prod.status_id) === 2) {
+    return { error: "สินค้านี้ติดจองกับผู้ซื้อรายอื่นแล้ว" };
   }
 
   const { data: newTxn, error: tErr } = await supabase
@@ -1198,42 +1313,157 @@ async function createMeetup(req, res, next) {
 async function acceptMeetup(req, res, next) {
   try {
     const { id } = req.params;
-    const { data: appt } = await supabase
+    const { data: initialAppt } = await supabase
       .from("appointments")
-      .select("id, status_id, created_by, appointment_date, appointment_time, transaction_id, transactions(buyer_id, seller_id)")
+      .select("id, status_id, created_by, appointment_date, appointment_time, transaction_id, transactions(id, product_id, buyer_id, seller_id, status_id)")
       .eq("id", id)
       .single();
 
-    if (!appt) return res.status(404).json({ error: "ไม่พบนัดรับ" });
-    if (!isParticipant(appt.transactions, req.user.id)) {
+    if (!initialAppt) return res.status(404).json({ error: "ไม่พบนัดรับ" });
+    if (!isParticipant(initialAppt.transactions, req.user.id)) {
       return res.status(403).json({ error: "คุณไม่ได้มีส่วนร่วมในนัดรับนี้" });
     }
 
-    if (appt.created_by && String(appt.created_by) === String(req.user.id)) {
+    if (initialAppt.created_by && String(initialAppt.created_by) === String(req.user.id)) {
       return res.status(403).json({ error: "คุณเป็นผู้สร้างนัดนี้ ต้องให้อีกฝ่ายเป็นผู้ยืนยัน" });
     }
 
-    if (appt.status_id !== 1) {
-      return res.status(400).json({ error: "นัดนี้ไม่อยู่ในสถานะรอยืนยัน" });
+    const productId = initialAppt.transactions?.product_id;
+    if (!productId) {
+      return res.status(404).json({ error: "ไม่พบสินค้าที่เกี่ยวข้องกับนัดรับนี้" });
     }
 
-    if (appointmentToDate(appt.appointment_date, appt.appointment_time) <= new Date()) {
-      return res.status(400).json({ error: "เลยเวลานัดแล้ว ไม่สามารถยืนยันได้ กรุณาสร้างนัดใหม่" });
-    }
+    const lockResult = await withProductLock(productId, async () => {
+      const { data: appt } = await supabase
+        .from("appointments")
+        .select("id, status_id, created_by, appointment_date, appointment_time, transaction_id, transactions(id, product_id, buyer_id, seller_id, status_id)")
+        .eq("id", id)
+        .single();
 
-    const { data: acc } = await supabase
-      .from("appointments")
-      .update({ status_id: 2, confirmed_at: new Date().toISOString() })
-      .eq("id", id)
-      .eq("status_id", 1)
-      .select("id");
-    if (!acc?.length) {
-      return res.status(400).json({ error: "นัดนี้ถูกดำเนินการไปแล้ว" });
-    }
+      if (!appt) return { status: 404, body: { error: "ไม่พบนัดรับ" } };
+      if (Number(appt.status_id) !== 1) {
+        return { status: 400, body: { error: "นัดนี้ไม่อยู่ในสถานะรอยืนยัน" } };
+      }
+      if (appointmentToDate(appt.appointment_date, appt.appointment_time) <= new Date()) {
+        return { status: 400, body: { error: "เลยเวลานัดแล้ว ไม่สามารถยืนยันได้ กรุณาสร้างนัดใหม่" } };
+      }
 
-    await supabase.from("transactions").update({ status_id: 2 }).eq("id", appt.transaction_id);
-    const { data: acceptedTxn } = await supabase.from("transactions").select("product_id").eq("id", appt.transaction_id).maybeSingle();
-    if (acceptedTxn?.product_id) await supabase.from("products").update({ status_id: 2 }).eq("id", acceptedTxn.product_id).eq("status_id", 1);
+      const { data: product, error: prodErr } = await supabase
+        .from("products")
+        .select("id, status_id")
+        .eq("id", productId)
+        .single();
+      if (prodErr || !product) {
+        return { status: 404, body: { error: "ไม่พบสินค้านี้ในระบบ" } };
+      }
+      if (Number(product.status_id) === 3) {
+        return { status: 409, body: { error: "สินค้านี้ขายแล้ว ไม่สามารถยืนยันนัดได้" } };
+      }
+
+      // ตรวจสอบว่าสินค้านี้มีรายการซื้อขายหรือนัดรับที่ยืนยันแล้วกับผู้ซื้อรายอื่นหรือไม่
+      const { data: productTxns, error: ptErr } = await supabase
+        .from("transactions")
+        .select("id, buyer_id, status_id")
+        .eq("product_id", productId);
+      if (ptErr) throw ptErr;
+
+      const otherActiveTxn = (productTxns || []).find(
+        (t) => Number(t.id) !== Number(appt.transaction_id) && [2, 3].includes(Number(t.status_id))
+      );
+      if (otherActiveTxn) {
+        return { status: 409, body: { error: "สินค้านี้ถูกยืนยันนัดหรือขายให้ผู้ซื้อรายอื่นไปแล้ว" } };
+      }
+
+      const allProductTxnIds = (productTxns || []).map((t) => t.id);
+      if (allProductTxnIds.length > 0) {
+        const { data: confirmedAppts, error: caErr } = await supabase
+          .from("appointments")
+          .select("id, transaction_id")
+          .in("transaction_id", allProductTxnIds)
+          .in("status_id", [2, 3]);
+        if (caErr) throw caErr;
+
+        const conflicting = (confirmedAppts || []).find((a) => Number(a.id) !== Number(appt.id));
+        if (conflicting) {
+          return { status: 409, body: { error: "สินค้านี้ยืนยันนัดรับให้ผู้ซื้อรายอื่นแล้ว ไม่สามารถยืนยันซ้ำได้" } };
+        }
+      }
+
+      // จองสินค้าแบบ compare-and-set ถ้ายังเป็น AVAILABLE (1 -> 2) เพื่อป้องกันกดพร้อมกัน
+      let claimedProductFromAvailable = false;
+      if (Number(product.status_id) === 1) {
+        const { data: claimedProd, error: claimProdErr } = await supabase
+          .from("products")
+          .update({ status_id: 2 })
+          .eq("id", productId)
+          .eq("status_id", 1)
+          .select("id");
+        if (claimProdErr) throw claimProdErr;
+        if (!claimedProd?.length) {
+          return { status: 409, body: { error: "สินค้านี้ถูกจองหรือยืนยันนัดให้ผู้ซื้อรายอื่นแล้ว" } };
+        }
+        claimedProductFromAvailable = true;
+      } else if (Number(product.status_id) !== 2) {
+        return { status: 409, body: { error: "สินค้านี้ไม่อยู่ในสถานะที่ยืนยันนัดได้" } };
+      }
+
+      const prevTxnStatusId = appt.transactions?.status_id;
+      const nowIso = new Date().toISOString();
+      const { data: acc, error: accErr } = await supabase
+        .from("appointments")
+        .update({ status_id: 2, confirmed_at: nowIso })
+        .eq("id", id)
+        .eq("status_id", 1)
+        .select("id");
+      if (accErr || !acc?.length) {
+        if (claimedProductFromAvailable) {
+          await supabase.from("products").update({ status_id: 1 }).eq("id", productId).eq("status_id", 2);
+        }
+        return { status: 400, body: { error: "นัดนี้ถูกดำเนินการไปแล้ว" } };
+      }
+
+      const { error: txnUpErr } = await supabase
+        .from("transactions")
+        .update({ status_id: 2 })
+        .eq("id", appt.transaction_id)
+        .in("status_id", [1, 2]);
+      if (txnUpErr) {
+        await supabase.from("appointments").update({ status_id: 1, confirmed_at: null }).eq("id", id).eq("status_id", 2);
+        if (claimedProductFromAvailable) {
+          await supabase.from("products").update({ status_id: 1 }).eq("id", productId).eq("status_id", 2);
+        }
+        throw txnUpErr;
+      }
+
+      // ตรวจซ้ำหลังบันทึก เผื่อมีหลาย instance กดพร้อมกันขณะที่สินค้าเป็น status_id = 2 อยู่แล้ว
+      if (allProductTxnIds.length > 0) {
+        const { data: allConfirmedNow } = await supabase
+          .from("appointments")
+          .select("id, confirmed_at")
+          .in("transaction_id", allProductTxnIds)
+          .eq("status_id", 2)
+          .order("confirmed_at", { ascending: true })
+          .order("id", { ascending: true });
+
+        if ((allConfirmedNow || []).length > 1 && Number(allConfirmedNow[0].id) !== Number(appt.id)) {
+          await supabase.from("appointments").update({ status_id: 1, confirmed_at: null }).eq("id", id).eq("status_id", 2);
+          if (Number(prevTxnStatusId) === 1) {
+            await supabase.from("transactions").update({ status_id: 1 }).eq("id", appt.transaction_id).eq("status_id", 2);
+          }
+          if (claimedProductFromAvailable) {
+            await supabase.from("products").update({ status_id: 1 }).eq("id", productId).eq("status_id", 2);
+          }
+          return { status: 409, body: { error: "สินค้านี้ยืนยันนัดรับให้ผู้ซื้อรายอื่นแล้ว ไม่สามารถยืนยันซ้ำได้" } };
+        }
+      }
+
+      return { status: 200, appt };
+    });
+
+    if (lockResult.status !== 200) {
+      return res.status(lockResult.status).json(lockResult.body);
+    }
+    const appt = lockResult.appt;
 
     const partnerId = appt.transactions?.buyer_id === req.user.id
       ? appt.transactions?.seller_id
@@ -1673,6 +1903,7 @@ async function cancelMeetup(req, res, next) {
 module.exports = {
   getMeetupPoints,
   getMyMeetups,
+  getMeetupById,
   createMeetup,
   acceptMeetup,
   checkInMeetup,

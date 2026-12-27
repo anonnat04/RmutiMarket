@@ -98,6 +98,26 @@ async function createReview(req, res, next) {
 
     if (!txn) return res.status(404).json({ error: "ไม่พบรายการซื้อขาย" });
 
+    const txnStatusId = Number(txn.status_id);
+    if (txnStatusId === 4) {
+      return res.status(400).json({ error: "ไม่สามารถรีวิวรายการที่ถูกยกเลิกแล้วได้" });
+    }
+    if (txnStatusId === 5 || txnStatusId === 6) {
+      return res.status(400).json({ error: "ไม่สามารถรีวิวรายการที่ถูกตัดจบแล้วได้" });
+    }
+    if (![2, 3].includes(txnStatusId)) {
+      return res.status(400).json({ error: "รายการซื้อขายนี้ไม่อยู่ในสถานะที่สามารถรีวิวได้" });
+    }
+
+    const { data: appts, error: apptErr } = await supabase
+      .from("appointments")
+      .select("id, status_id")
+      .eq("transaction_id", txn.id);
+    if (apptErr) throw apptErr;
+    if ((appts || []).length > 0 && !appts.some((a) => [2, 3].includes(Number(a.status_id)))) {
+      return res.status(400).json({ error: "ไม่สามารถรีวิวนัดรับที่ถูกยกเลิกหรือตัดจบแล้วได้" });
+    }
+
     // แปลงเป็น Number ทุกตัว กันเทียบ bigint/string ผิดชนิด
     const uid = Number(req.user.id);
     const buyerId = Number(txn.buyer_id);

@@ -114,102 +114,128 @@ export function formatListing(item) {
   };
 }
 
-export async function fetchProducts(params) {
-  try {
-    // includeSold = false (ค่าเริ่มต้น): ไม่แสดงสินค้าที่ขายแล้ว (sold) และไม่แสดงสินค้าที่ติดจอง (reserved)
-    const { includeSold = false, categorySlug, categoryName, ...apiParams } = params || {};
-    const queryParams = includeSold ? { ...apiParams, status: "all" } : { ...apiParams, status: "available" };
-    if (params?.excludeUserId) {
-      queryParams.exclude_mine = "true";
-      queryParams.exclude_user_id = params.excludeUserId;
-    }
-    const res = await api.getListings(queryParams);
-    let results = (res?.listings || [])
-      .map(formatListing)
-      .filter((p) => {
-        if (includeSold) {
-          return ["active", "reserved", "sold"].includes(p.status);
-        }
-        // แสดงเฉพาะสถานะสินค้าที่ว่างเท่านั้น
-        const isSold = p.status === "sold" || p.statusId === 3 || p.status_id === 3;
-        const isReserved = p.status === "reserved" || p.statusId === 2 || p.status_id === 2 || String(p.statusName).includes("จอง");
-        return !isSold && !isReserved && p.status !== "hidden" && p.statusId !== 4 && p.status_id !== 4 && !p.hasBuyerReceived && !p.hasCompletedTransaction && !p.buyer_received && !p.buyerReceived;
-      });
-
-    // กรองสินค้าของผู้ใช้ที่ระบุออก (เช่น สินค้าของตัวเองในหน้าตลาด)
-    if (params?.excludeUserId || params?.excludeUsername) {
-      const exId = params.excludeUserId ? String(params.excludeUserId) : null;
-      const exUser = params.excludeUsername ? String(params.excludeUsername).replace(/^@+/, "").trim().toLowerCase() : null;
-      results = results.filter((p) => {
-        const sId = String(p.seller?.id || p.seller_id || p.sellerId || p.users?.id || "");
-        if (exId && sId && sId === exId) return false;
-        const sUser = String(p.seller?.username || p.seller?.displayName || p.users?.username || "").replace(/^@+/, "").trim().toLowerCase();
-        if (exUser && sUser && sUser === exUser) return false;
-        return true;
-      });
-    }
-
-    // ซ่อนสินค้าของผู้ขายที่มี Trust Score ต่ำกว่า 50 (ไม่สามารถทำธุรกรรมได้)
-    results = results.filter((p) => {
-      const sScore = p.seller?.trustScore ?? p.seller?.trust_score ?? p.users?.trust_score ?? 100;
-      return sScore >= 50;
+function filterAndSortListings(rawListings, params) {
+  const { includeSold = false, categorySlug, categoryName } = params || {};
+  let results = (rawListings || [])
+    .map(formatListing)
+    .filter((p) => {
+      if (includeSold) {
+        return ["active", "reserved", "sold"].includes(p.status);
+      }
+      // แสดงเฉพาะสถานะสินค้าที่ว่างเท่านั้น
+      const isSold = p.status === "sold" || p.statusId === 3 || p.status_id === 3;
+      const isReserved = p.status === "reserved" || p.statusId === 2 || p.status_id === 2 || String(p.statusName).includes("จอง");
+      return !isSold && !isReserved && p.status !== "hidden" && p.statusId !== 4 && p.status_id !== 4 && !p.hasBuyerReceived && !p.hasCompletedTransaction && !p.buyer_received && !p.buyerReceived;
     });
 
-    // หมายเหตุ: เอา mock data ออกจากผลลัพธ์จริงแล้ว เพื่อไม่ให้ปนกับสินค้าจริงจาก DB
-    // ถ้าฐานข้อมูลว่างเปล่าจริงๆ ให้ไป seed ข้อมูลผ่านหน้า CreateProductPage หรือ insert เข้า Supabase ตรงๆ
-    // ไม่ใช่พึ่ง mock data เพราะ mock ไม่มี id จริงใน DB ทำให้หน้า detail ยิง API พลาด (404)
+  // กรองสินค้าของผู้ใช้ที่ระบุออก (เช่น สินค้าของตัวเองในหน้าตลาด)
+  if (params?.excludeUserId || params?.excludeUsername) {
+    const exId = params.excludeUserId ? String(params.excludeUserId) : null;
+    const exUser = params.excludeUsername ? String(params.excludeUsername).replace(/^@+/, "").trim().toLowerCase() : null;
+    results = results.filter((p) => {
+      const sId = String(p.seller?.id || p.seller_id || p.sellerId || p.users?.id || "");
+      if (exId && sId && sId === exId) return false;
+      const sUser = String(p.seller?.username || p.seller?.displayName || p.users?.username || "").replace(/^@+/, "").trim().toLowerCase();
+      if (exUser && sUser && sUser === exUser) return false;
+      return true;
+    });
+  }
 
-    if (params?.categoryId && params.categoryId !== "cat-1" && params.categoryId !== "all") {
-      const cleanTarget = params.categoryId.replace(/^cat-/, "");
-      const cleanSlug = categorySlug ? String(categorySlug).replace(/^cat-/, "") : null;
-      results = results.filter((p) => {
-        const cat = (p.categoryId || "").replace(/^cat-/, "");
-        const byId = cat === cleanTarget;
-        const bySlug = !!cleanSlug && cat === cleanSlug;
-        const byName = !!categoryName && !!p.categoryName && p.categoryName === categoryName;
-        return byId || bySlug || byName;
-      });
-    }
+  // ซ่อนสินค้าของผู้ขายที่มี Trust Score ต่ำกว่า 50 (ไม่สามารถทำธุรกรรมได้)
+  results = results.filter((p) => {
+    const sScore = p.seller?.trustScore ?? p.seller?.trust_score ?? p.users?.trust_score ?? 100;
+    return sScore >= 50;
+  });
 
-    if (params?.q) {
-      const q = params.q.toLowerCase().trim();
-      const numQ = parseFloat(q);
-      results = results.filter((p) => {
-        const titleMatch = (p.title || "").toLowerCase().includes(q);
-        const descMatch = (p.description || "").toLowerCase().includes(q);
-        const priceMatch = !isNaN(numQ) && (p.price === numQ || String(p.price).includes(q));
-        return titleMatch || descMatch || priceMatch;
-      });
-    }
-    if (params?.min_price) {
-      const min = parseFloat(params.min_price);
-      if (!isNaN(min)) results = results.filter((p) => p.price >= min);
-    }
-    if (params?.max_price) {
-      const max = parseFloat(params.max_price);
-      if (!isNaN(max)) results = results.filter((p) => p.price <= max);
-    }
+  if (params?.categoryId && params.categoryId !== "cat-1" && params.categoryId !== "all") {
+    const cleanTarget = params.categoryId.replace(/^cat-/, "");
+    const cleanSlug = categorySlug ? String(categorySlug).replace(/^cat-/, "") : null;
+    results = results.filter((p) => {
+      const cat = (p.categoryId || "").replace(/^cat-/, "");
+      const byId = cat === cleanTarget;
+      const bySlug = !!cleanSlug && cat === cleanSlug;
+      const byName = !!categoryName && !!p.categoryName && p.categoryName === categoryName;
+      return byId || bySlug || byName;
+    });
+  }
 
-    if (params?.condition && params.condition !== "all") {
-      const isNewTarget = params.condition === "new" || params.condition === "1" || params.condition === "มือหนึ่ง";
-      results = results.filter((p) => {
-        const isNew = p.condition === "new" || p.condition_id === 1 || String(p.conditionName).includes("หนึ่ง");
-        return isNewTarget ? isNew : !isNew;
-      });
-    }
+  if (params?.q) {
+    const q = params.q.toLowerCase().trim();
+    const numQ = parseFloat(q);
+    results = results.filter((p) => {
+      const titleMatch = (p.title || "").toLowerCase().includes(q);
+      const descMatch = (p.description || "").toLowerCase().includes(q);
+      const priceMatch = !isNaN(numQ) && (p.price === numQ || String(p.price).includes(q));
+      return titleMatch || descMatch || priceMatch;
+    });
+  }
+  if (params?.min_price) {
+    const min = parseFloat(params.min_price);
+    if (!isNaN(min)) results = results.filter((p) => p.price >= min);
+  }
+  if (params?.max_price) {
+    const max = parseFloat(params.max_price);
+    if (!isNaN(max)) results = results.filter((p) => p.price <= max);
+  }
 
-    if (params?.sort === "price_desc") {
-      results.sort((a, b) => b.price - a.price);
-    } else if (params?.sort === "price_asc") {
-      results.sort((a, b) => a.price - b.price);
-    } else if (params?.sort === "popular") {
-      results.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
-    } else {
-      // ค่าเริ่มต้น: เรียงตามเวลาที่ลงขาย ล่าสุดขึ้นก่อนเสมอ (Newest first)
-      results.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
-    }
+  if (params?.condition && params.condition !== "all") {
+    const isNewTarget = params.condition === "new" || params.condition === "1" || params.condition === "มือหนึ่ง";
+    results = results.filter((p) => {
+      const isNew = p.condition === "new" || p.condition_id === 1 || String(p.conditionName).includes("หนึ่ง");
+      return isNewTarget ? isNew : !isNew;
+    });
+  }
 
-    return results;
+  if (params?.sort === "price_desc") {
+    results.sort((a, b) => b.price - a.price);
+  } else if (params?.sort === "price_asc") {
+    results.sort((a, b) => a.price - b.price);
+  } else if (params?.sort === "popular") {
+    results.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
+  } else {
+    // ค่าเริ่มต้น: เรียงตามเวลาที่ลงขาย ล่าสุดขึ้นก่อนเสมอ (Newest first)
+    results.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
+  }
+
+  return results;
+}
+
+export async function fetchProductsPaginated(params) {
+  try {
+    // includeSold = false (ค่าเริ่มต้น): ไม่แสดงสินค้าที่ขายแล้ว (sold) และไม่แสดงสินค้าที่ติดจอง (reserved)
+    const { includeSold = false, categorySlug, categoryName, excludeUserId, excludeUsername, ...apiParams } = params || {};
+    const page = Math.max(1, parseInt(apiParams.page, 10) || 1);
+    const limit = Math.max(1, parseInt(apiParams.limit, 10) || 20);
+    const queryParams = includeSold
+      ? { ...apiParams, page, limit, status: "all" }
+      : { ...apiParams, page, limit, status: "available" };
+    if (excludeUserId) {
+      queryParams.exclude_mine = "true";
+      queryParams.exclude_user_id = excludeUserId;
+    }
+    const res = await api.getListings(queryParams);
+    const rawListings = res?.listings || [];
+    const results = filterAndSortListings(rawListings, params);
+    const total = Number(res?.total ?? rawListings.length);
+    const hasMore = page * limit < total;
+
+    return {
+      listings: results,
+      total,
+      page,
+      limit,
+      hasMore,
+    };
+  } catch (err) {
+    console.warn("fetchProductsPaginated error:", err);
+    throw err;
+  }
+}
+
+export async function fetchProducts(params) {
+  try {
+    const res = await fetchProductsPaginated(params);
+    return res.listings;
   } catch (err) {
     console.warn("fetchProducts error:", err);
     throw err;

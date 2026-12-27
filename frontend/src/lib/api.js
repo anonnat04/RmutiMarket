@@ -217,6 +217,7 @@ export const api = {
     if (params.status) qs.set("status", params.status);
     if (params.seller_id || params.sellerId) qs.set("seller_id", params.seller_id || params.sellerId);
     if (params.exclude_mine) qs.set("exclude_mine", params.exclude_mine);
+    if (params.exclude_user_id) qs.set("exclude_user_id", params.exclude_user_id);
     if (params.page) qs.set("page", params.page);
     if (params.limit) qs.set("limit", params.limit);
     const query = qs.toString() ? `?${qs.toString()}` : "";
@@ -259,6 +260,7 @@ export const api = {
   // ─── Meetup APIs ───
   getMeetupPoints: (campus) => request(`/api/meetups/points${campus ? `?campus=${campus}` : ""}`),
   getMyMeetups: (status) => request(`/api/meetups${status ? `?status=${status}` : ""}`),
+  getMeetupById: (id) => request(`/api/meetups/${id}`),
   createMeetup: (data) => request("/api/meetups", { method: "POST", body: data }),
   acceptMeetup: (id) => request(`/api/meetups/${id}/accept`, { method: "POST" }),
   completeMeetup: (id) => request(`/api/meetups/${id}/complete`, { method: "POST" }),
@@ -269,10 +271,23 @@ export const api = {
 
   // ─── Chat APIs ───
   getConversations: () => request("/api/chat/conversations"),
-  createOrGetConversation: (param, partnerId) => {
-    const body = typeof param === "object" ? param : { listingId: param, partnerId };
-    return request("/api/chat/conversations", { method: "POST", body });
-  },
+  createOrGetConversation: (() => {
+    const inflightConvs = new Map();
+    return (param, partnerId) => {
+      const body = typeof param === "object" ? param : { listingId: param, partnerId };
+      const pid = body?.productId ?? body?.listingId ?? "";
+      const p2 = body?.partnerId ?? body?.buyerId ?? "";
+      const key = `${pid}::${p2}`;
+      if (inflightConvs.has(key)) {
+        return inflightConvs.get(key);
+      }
+      const p = request("/api/chat/conversations", { method: "POST", body }).finally(() => {
+        inflightConvs.delete(key);
+      });
+      inflightConvs.set(key, p);
+      return p;
+    };
+  })(),
   getMessages: (id, params = {}) =>
     request(`/api/chat/conversations/${id}/messages${params.page ? `?page=${params.page}` : ""}`),
   sendMessage: (id, data) => request(`/api/chat/conversations/${id}/messages`, { method: "POST", body: data }),

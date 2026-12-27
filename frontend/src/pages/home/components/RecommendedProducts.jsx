@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, Sparkles, Pencil } from 'lucide-react';
+import { ChevronRight, Sparkles, Pencil, RefreshCw } from 'lucide-react';
 import { ProductCard } from '@/components/product/ProductCard';
 import { useWishlistStore } from '@/store/cartWishlistStore';
 import { useFeedStore } from '@/store/feedStore';
 import { useAuthStore } from '@/store/authStore';
 import { api } from '@/lib/api';
 
-export function RecommendedProducts({ products = [], loading }) {
+export function RecommendedProducts({ products = [], loading, hasMore = false, loadingMore = false, onLoadMore }) {
   const location = useLocation();
   const wishlistIds = useWishlistStore((s) => s.productIds);
   const viewCounts = useFeedStore((s) => s.viewCounts);
@@ -123,11 +123,26 @@ export function RecommendedProducts({ products = [], loading }) {
           ยังไม่มีสินค้าแนะนำจากผู้ขายท่านอื่นในขณะนี้
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {smartProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {smartProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+          {hasMore && typeof onLoadMore === 'function' && (
+            <div className="mt-5 flex justify-center">
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-white px-5 py-2 text-xs sm:text-sm font-bold text-[#f95721] shadow-xs hover:bg-orange-50 active:scale-[0.99] transition-all disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={loadingMore ? 'animate-spin' : ''} />
+                {loadingMore ? 'กำลังโหลดเพิ่ม...' : 'โหลดสินค้าเพิ่มเติม'}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

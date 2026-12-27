@@ -21,7 +21,7 @@ import {
 import { categories } from "@/constants/categories";
 import { ProductCard } from "@/components/product/ProductCard";
 import { EmptyState } from "@/components/common/EmptyState";
-import { fetchProducts } from "@/services/productService";
+import { fetchProductsPaginated } from "@/services/productService";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { formatCurrency } from "@/utils/formatCurrency";
@@ -217,6 +217,10 @@ export function ProductListPage() {
   const [showFilters, setShowFilters] = useState(false);
 
   const [products, setProducts] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [wantToBuyPosts, setWantToBuyPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -258,12 +262,15 @@ export function ProductListPage() {
     setLoading(true);
     setLoadError("");
     setProducts([]);
+    setPage(1);
+    setTotalProducts(0);
+    setHasMoreProducts(false);
     setWantToBuyPosts([]);
     const category = categories.find((c) => c.slug === activeSlug);
 
     // 1. ดึงสินค้าของคนอื่นที่ยังว่างอยู่เท่านั้น
     let productErrMsg = "";
-    const productPromise = fetchProducts({
+    const productPromise = fetchProductsPaginated({
       includeSold: false,
       categoryId: category?.id,
       categorySlug: category && category.slug !== "all" ? category.slug : undefined,
@@ -275,9 +282,11 @@ export function ProductListPage() {
       max_price: appliedMaxPrice,
       excludeUserId: myId,
       excludeUsername: myUsername,
+      page: 1,
+      limit: 20,
     }).catch((err) => {
       productErrMsg = err?.message || "โหลดรายการสินค้าไม่สำเร็จ";
-      return [];
+      return { listings: [], total: 0, page: 1, limit: 20, hasMore: false };
     });
 
     // 2. ดึงโพสต์ตามหาสินค้าของคนอื่นที่ยังเปิดตามหาอยู่เท่านั้น
@@ -295,12 +304,15 @@ export function ProductListPage() {
     });
 
     Promise.all([productPromise, wtbPromise])
-      .then(([prods, wtbRes]) => {
+      .then(([prodRes, wtbRes]) => {
         if (cancelled) return;
-        const fetchedProducts = (prods || []).filter(
+        const fetchedProducts = (prodRes?.listings || []).filter(
           (p) => !isMyProduct(p) && isAvailableProduct(p)
         );
         setProducts(fetchedProducts);
+        setPage(prodRes?.page || 1);
+        setTotalProducts(Number(prodRes?.total ?? fetchedProducts.length));
+        setHasMoreProducts(Boolean(prodRes?.hasMore));
 
         // รวมโพสต์ตามหาจาก backend
         const dbList = (wtbRes?.posts || [])
@@ -443,6 +455,44 @@ export function ProductListPage() {
     setMaxPriceInput("");
     setAppliedMinPrice(null);
     setAppliedMaxPrice(null);
+  };
+
+  const handleLoadMoreProducts = async () => {
+    if (loadingMore || !hasMoreProducts) return;
+    const nextPage = page + 1;
+    const category = categories.find((c) => c.slug === activeSlug);
+    setLoadingMore(true);
+    try {
+      const prodRes = await fetchProductsPaginated({
+        includeSold: false,
+        categoryId: category?.id,
+        categorySlug: category && category.slug !== "all" ? category.slug : undefined,
+        categoryName: category && category.slug !== "all" ? category.name : undefined,
+        q,
+        condition: conditionFilter !== "all" ? conditionFilter : undefined,
+        sort: sortBy,
+        min_price: appliedMinPrice,
+        max_price: appliedMaxPrice,
+        excludeUserId: myId,
+        excludeUsername: myUsername,
+        page: nextPage,
+        limit: 20,
+      });
+      const moreItems = (prodRes?.listings || []).filter(
+        (p) => !isMyProduct(p) && isAvailableProduct(p)
+      );
+      setProducts((prev) => {
+        const seen = new Set(prev.map((item) => String(item.id)));
+        return [...prev, ...moreItems.filter((item) => !seen.has(String(item.id)))];
+      });
+      setPage(prodRes?.page || nextPage);
+      setTotalProducts(Number(prodRes?.total ?? totalProducts));
+      setHasMoreProducts(Boolean(prodRes?.hasMore));
+    } catch (err) {
+      setLoadError(err?.message || "โหลดสินค้าเพิ่มเติมไม่สำเร็จ");
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   const hasPriceFilter = appliedMinPrice !== null || appliedMaxPrice !== null;
@@ -737,11 +787,29 @@ export function ProductListPage() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {displayedProducts.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {displayedProducts.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+              {hasMoreProducts && (
+                <div className="mt-6 flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreProducts}
+                    disabled={loadingMore}
+                    className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-white px-6 py-2.5 text-sm font-bold text-[#f95721] shadow-xs hover:bg-orange-50 active:scale-[0.99] transition-all disabled:opacity-50"
+                  >
+                    <RefreshCw size={15} className={loadingMore ? "animate-spin" : ""} />
+                    {loadingMore ? "กำลังโหลดเพิ่ม..." : "โหลดสินค้าเพิ่มเติม"}
+                  </button>
+                  <span className="text-xs text-ink-400">
+                    แสดงแล้ว {displayedProducts.length} จาก {Math.max(totalProducts, displayedProducts.length)} รายการ
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

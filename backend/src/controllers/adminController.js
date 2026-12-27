@@ -1150,8 +1150,19 @@ async function deleteWantedPost(req, res, next) {
       .maybeSingle();
 
     // ลบรายงานที่เกี่ยวข้องกับโพสต์นี้ (ถ้ามี)
-    await supabase.from("reports").delete().eq("target_type", "wanted_post").eq("target_id", postId).catch(() => {});
-    await supabase.from("reports").delete().eq("target_type", "buyer_request").eq("target_id", postId).catch(() => {});
+    const { error: repWpErr } = await supabase
+      .from("reports")
+      .delete()
+      .eq("target_type", "wanted_post")
+      .eq("target_id", postId);
+    if (repWpErr) console.warn("[deleteWantedPost] delete wanted_post reports warning:", repWpErr.message);
+
+    const { error: repBrErr } = await supabase
+      .from("reports")
+      .delete()
+      .eq("target_type", "buyer_request")
+      .eq("target_id", postId);
+    if (repBrErr) console.warn("[deleteWantedPost] delete buyer_request reports warning:", repBrErr.message);
 
     const { error } = await supabase.from("wanted_posts").delete().eq("id", postId);
     if (error) throw error;

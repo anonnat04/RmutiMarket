@@ -138,6 +138,7 @@ export function ProductDetailPage() {
   const [locationOpen, setLocationOpen] = useState(false);
   const [locationDetail, setLocationDetail] = useState('');
   const [submittingBuy, setSubmittingBuy] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
 
   const isSaved = useWishlistStore((s) => (product ? s.isSaved(product.id) : false));
@@ -174,6 +175,8 @@ export function ProductDetailPage() {
   };
 
   const handleChatClick = () => {
+    if (openingChat) return;
+    setOpeningChat(true);
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/chat?productId=${product?.id}` } });
       return;
