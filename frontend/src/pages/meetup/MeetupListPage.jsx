@@ -735,7 +735,7 @@ export function MeetupListPage() {
             const myConfirmedDelivery = role === 'buyer' ? m.buyerConfirmedDelivery : m.sellerConfirmedDelivery;
             const myCheckedIn = role === 'buyer' ? m.buyerCheckedIn : m.sellerCheckedIn;
             const myCheckedInAt = role === 'buyer' ? m.buyerCheckedInAt : m.sellerCheckedInAt;
-            const canCancel = ['pending', 'confirmed'].includes(m.status) && !bothDelivered;
+            const canCancel = ['pending', 'confirmed'].includes(m.status) && !m.buyerConfirmedDelivery && !m.sellerConfirmedDelivery;
 
             const isHighlighted = highlightId && String(m.id) === String(highlightId);
 

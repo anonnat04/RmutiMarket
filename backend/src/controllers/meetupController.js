@@ -381,14 +381,24 @@ async function cancelTransactionAndRelease(transactionId, productId, nowIso) {
     }
   }
   if (productId) {
-    const { error } = await supabase
-      .from("products")
-      .update({ status_id: 1 }) // 1 = AVAILABLE
-      .eq("id", productId)
+    const { data: holding, error: holdErr } = await supabase
+      .from("transactions")
+      .select("id")
+      .eq("product_id", productId)
       .eq("status_id", 2);
-    if (error) {
+    if (holdErr) {
       ok = false;
-      console.error(`[cancelTransactionAndRelease] release product #${productId} failed:`, error.message);
+      console.error(`[cancelTransactionAndRelease] check holding transactions for product #${productId} failed:`, holdErr.message);
+    } else if (!holding?.length) {
+      const { error } = await supabase
+        .from("products")
+        .update({ status_id: 1 }) // 1 = AVAILABLE
+        .eq("id", productId)
+        .eq("status_id", 2);
+      if (error) {
+        ok = false;
+        console.error(`[cancelTransactionAndRelease] release product #${productId} failed:`, error.message);
+      }
     }
   }
   return ok;
@@ -1122,8 +1132,7 @@ async function createMeetup(req, res, next) {
       }
     }
     if (isNaN(resolvedLocationId) || !resolvedLocationId) {
-      const { data: firstLoc } = await supabase.from("locations").select("id").order("id").limit(1).maybeSingle();
-      resolvedLocationId = firstLoc?.id || 1;
+      return res.status(400).json({ error: "ไม่พบจุดนัดรับในระบบ กรุณาเลือกจุดอื่น" });
     }
 
     let txn = null;
@@ -1767,7 +1776,7 @@ async function cancelMeetup(req, res, next) {
       .select(`
         id, status_id, created_by, appointment_date, appointment_time, transaction_id,
         confirmed_at, buyer_checked_in, seller_checked_in,
-        transactions(id, product_id, buyer_id, seller_id)
+        transactions(id, product_id, buyer_id, seller_id, buyer_received, seller_handed_over)
       `)
       .eq("id", id)
       .single();
@@ -1778,6 +1787,9 @@ async function cancelMeetup(req, res, next) {
     }
     if ([3, 4, 5].includes(appt.status_id)) {
       return res.status(400).json({ error: "นัดหมายนี้สิ้นสุดแล้ว ไม่สามารถยกเลิกได้" });
+    }
+    if (appt.transactions.buyer_received || appt.transactions.seller_handed_over) {
+      return res.status(400).json({ error: "มีการยืนยันรับ/ส่งมอบสินค้าแล้ว ไม่สามารถยกเลิกได้" });
     }
 
     const now = new Date();

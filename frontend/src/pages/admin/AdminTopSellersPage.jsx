@@ -188,9 +188,11 @@ function SellerDonutChart({ items, metric }) {
 }
 
 export function AdminTopSellersPage() {
+  const adminToken = useAdminStore((s) => s.token);
+  const userToken = useAuthStore((s) => s.token);
   const token =
-    useAdminStore((s) => s.token) ||
-    useAuthStore((s) => s.token) ||
+    adminToken ||
+    userToken ||
     localStorage.getItem('cm_admin_token') ||
     localStorage.getItem('cm_token');
 

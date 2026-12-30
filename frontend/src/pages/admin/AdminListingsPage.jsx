@@ -319,7 +319,9 @@ function DeleteModal({ item, busy, onCancel, onConfirm }) {
 
 // ───────────── Page ─────────────
 export function AdminListingsPage() {
-  const token = useAdminStore((s) => s.token) || useAuthStore((s) => s.token) || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
+  const adminToken = useAdminStore((s) => s.token);
+  const userToken = useAuthStore((s) => s.token);
+  const token = adminToken || userToken || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
 
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');

@@ -674,7 +674,7 @@ export function ChatPage() {
         if (convRes?.conversationId) {
           currentConvId = convRes.conversationId;
           setActiveId(currentConvId);
-          setRooms((prev) =>
+          setConversations((prev) =>
             prev.map((r) => (r.id === active.id ? { ...r, id: currentConvId } : r))
           );
         } else {

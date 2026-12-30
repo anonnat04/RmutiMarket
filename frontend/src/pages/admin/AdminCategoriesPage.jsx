@@ -55,7 +55,9 @@ function HBar({ value, max, color }) {
 }
 
 export function AdminCategoriesPage() {
-  const token = useAdminStore((s) => s.token) || useAuthStore((s) => s.token) || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
+  const adminToken = useAdminStore((s) => s.token);
+  const userToken = useAuthStore((s) => s.token);
+  const token = adminToken || userToken || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');

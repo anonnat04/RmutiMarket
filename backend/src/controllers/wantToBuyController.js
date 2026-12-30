@@ -91,7 +91,9 @@ async function getWantToBuyPosts(req, res, next) {
     }
 
     if (q) {
-      const cleanQ = q.trim();
+      const cleanQ = q.trim()
+        .replace(/(\d),(?=\d)/g, "$1")
+        .replace(/[,()]/g, " ");
       const numQ = parseFloat(cleanQ);
       if (!isNaN(numQ)) {
         query = query.or(`title.ilike.%${cleanQ}%,description.ilike.%${cleanQ}%,budget_max.eq.${numQ},budget_min.eq.${numQ}`);

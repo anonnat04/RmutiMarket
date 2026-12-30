@@ -148,7 +148,9 @@ async function getListings(req, res, next) {
       `, { count: "exact" });
 
     if (q) {
-      const cleanQ = q.trim();
+      const cleanQ = q.trim()
+        .replace(/(\d),(?=\d)/g, "$1")
+        .replace(/[,()]/g, " ");
       const numQ = parseFloat(cleanQ);
       if (!isNaN(numQ)) {
         query = query.or(`title.ilike.%${cleanQ}%,description.ilike.%${cleanQ}%,price.eq.${numQ}`);
@@ -464,6 +466,21 @@ async function deleteListing(req, res, next) {
     const isAdmin = req.user.role === "admin";
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ error: "คุณไม่มีสิทธิ์ลบสินค้านี้" });
+    }
+
+    if (!isAdmin) {
+      const { data: used, error: usedErr } = await supabase.from("transactions")
+        .select("id, status_id, buyer_received, seller_handed_over, reviews(id)")
+        .eq("product_id", prodId);
+      if (usedErr) throw usedErr;
+
+      const locked = (used || []).some((t) =>
+        [2, 3].includes(Number(t.status_id)) ||
+        t.buyer_received || t.seller_handed_over || t.reviews?.length);
+
+      if (locked) {
+        return res.status(409).json({ error: "สินค้านี้มีการจองหรือซื้อขายแล้ว ลบไม่ได้" });
+      }
     }
 
     // 1. ค้นหาและลบห้องแชท

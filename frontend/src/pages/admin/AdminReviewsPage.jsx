@@ -48,7 +48,9 @@ function UserCard({ name, email, avatar, roleLabel }) {
 }
 
 export function AdminReviewsPage() {
-  const token = useAdminStore((s) => s.token) || useAuthStore((s) => s.token) || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
+  const adminToken = useAdminStore((s) => s.token);
+  const userToken = useAuthStore((s) => s.token);
+  const token = adminToken || userToken || localStorage.getItem('cm_admin_token') || localStorage.getItem('cm_token');
   const [searchParams, setSearchParams] = useSearchParams();
   const initialUserId = searchParams.get('userId') || '';
 
