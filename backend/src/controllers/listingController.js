@@ -2,6 +2,7 @@ const { supabase } = require("../config/db");
 const { resolveCategoryId } = require("../utils/categories");
 const { deleteConversations } = require("./chatController");
 const { formatCategory, formatUser, formatStatus, getStatusId } = require("../utils/statusHelper");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
 
 // Helper: แปลงข้อมูลจาก products (schema 39 ตาราง) ให้ตรงกับ Frontend UI Model
 function mapProductToListing(p) {
@@ -336,6 +337,7 @@ async function createListing(req, res, next) {
       }
     }
 
+    emitAdminBadgeUpdate({ type: "listing_created", id: prod.id });
     res.status(201).json({ message: "ลงสินค้าสำเร็จ", listingId: prod.id, id: prod.id });
   } catch (err) {
     next(err);
@@ -591,6 +593,7 @@ async function reportListing(req, res, next) {
       status: "pending",
     });
 
+    emitAdminBadgeUpdate({ type: "report_created", targetType: "product", id: prodId });
     res.json({ message: "รายงานส่งเรียบร้อยแล้ว ทีมงานจะตรวจสอบโดยเร็ว" });
   } catch (err) {
     next(err);

@@ -10,6 +10,7 @@ router.use(requireAdmin, blockUntilPasswordChanged);
 
 // Dashboard
 router.get("/dashboard", getDashboard);
+router.get("/badges", adminController.getAdminBadges);
 router.get("/stats", adminController.getStats);
 router.get("/seller-stats", adminController.getSellerLeaderboard);
 

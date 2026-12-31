@@ -409,6 +409,15 @@ export const api = {
     request(`/api/admin/reviews/${id}`, { method: "DELETE", token, body: { reason } }),
 
   adminDashboard: (token) => request("/api/admin/dashboard", { token }),
+  adminGetBadges: (token, params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.usersSince) qs.set("usersSince", params.usersSince);
+    if (params.listingsSince) qs.set("listingsSince", params.listingsSince);
+    if (params.wantedPostsSince) qs.set("wantedPostsSince", params.wantedPostsSince);
+    if (params.reviewsSince) qs.set("reviewsSince", params.reviewsSince);
+    const query = qs.toString();
+    return request(`/api/admin/badges${query ? `?${query}` : ""}`, { token });
+  },
   adminGetSellerStats: (token, limit = 100) =>
     request(`/api/admin/seller-stats?limit=${limit}`, { token }),
   adminGetReports: (token, params = {}) => {

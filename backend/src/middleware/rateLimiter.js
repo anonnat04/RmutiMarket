@@ -25,6 +25,7 @@ function isPassiveOrPublicRead(req) {
   if (req.method !== "GET") return false;
   return (
     req.path === "/api/health" ||
+    req.path === "/api/admin/badges" ||
     req.path === "/api/meetups" ||
     /^\/api\/meetups\/\d+$/.test(req.path) ||
     req.path === "/api/auth/faculties-and-majors" ||

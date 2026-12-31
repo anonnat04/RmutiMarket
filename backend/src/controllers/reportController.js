@@ -3,6 +3,7 @@ const { deleteConversations } = require("./chatController");
 const { formatUser } = require("../utils/statusHelper");
 const { logAdminAction } = require("../middleware/adminAuth");
 const { sendUserNotification } = require("../utils/notify");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
 
 // ----------------------------------------------------------------
 // POST /api/reports — ผู้ใช้รายงานสินค้าหรือโพสต์ตามหาที่ไม่เหมาะสม
@@ -79,6 +80,8 @@ async function createReport(req, res, next) {
       .single();
 
     if (insertErr) throw insertErr;
+
+    emitAdminBadgeUpdate({ type: "report_created", id: inserted?.id });
 
     res.status(201).json({
       message: "ส่งรายงานเรียบร้อยแล้ว ทีมผู้ดูแลระบบจะเร่งตรวจสอบ",
@@ -175,6 +178,8 @@ async function resolveReport(req, res, next) {
       },
       req.ip
     );
+
+    emitAdminBadgeUpdate({ type: "report_resolved", id });
 
     res.json({ message: "อัปเดตสถานะรายงานเรียบร้อยแล้ว" });
   } catch (err) {
@@ -292,6 +297,8 @@ async function takeDownReportedItem(req, res, next) {
       { reportId: id, targetTitle: itemTitle, reason },
       req.ip
     );
+
+    emitAdminBadgeUpdate({ type: "report_resolved", id });
 
     res.json({
       message: wasHiddenInstead

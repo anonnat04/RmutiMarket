@@ -1,5 +1,6 @@
 const { supabase } = require('../config/db');
 const { logAdminAction } = require('../middleware/adminAuth');
+const { emitAdminBadgeUpdate } = require('../services/chatSocket');
 
 function normalizeStatus(code, name) {
   const value = `${code || ''} ${name || ''}`.toLowerCase();
@@ -69,6 +70,8 @@ exports.createTicket = async (req, res, next) => {
       .select('id')
       .single();
     if (insertError) throw insertError;
+
+    emitAdminBadgeUpdate({ type: 'support_ticket_created', id: ticket.id });
 
     res.status(201).json({ success: true, data: { id: ticket.id } });
   } catch (e) {
@@ -144,6 +147,8 @@ exports.resolveAdminTicket = async (req, res, next) => {
       { status: finalStatus, subject: data.subject },
       req.ip
     );
+
+    emitAdminBadgeUpdate({ type: 'support_ticket_resolved', id: data.id });
 
     res.json({ success: true, message: 'อัปเดตสถานะรายการแจ้งปัญหาแล้ว' });
   } catch (error) {

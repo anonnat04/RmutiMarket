@@ -5,6 +5,156 @@ const { formatUser, formatStatus, formatCategory, getStatusId } = require("../ut
 const { resolveCategoryId } = require("../utils/categories");
 const { sendUserNotification } = require("../utils/notify");
 const { logAdminAction } = require("../middleware/adminAuth");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
+
+function parseIsoSinceParam(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const date = new Date(value.trim());
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
+function normalizeSupportBadgeStatus(code, name) {
+  const value = `${code || ""} ${name || ""}`.toLowerCase();
+  if (/(dismiss|reject|ignore|เพิกเฉย|ปฏิเสธ)/.test(value)) return "dismissed";
+  if (/(progress|กำลัง)/.test(value)) return "in_progress";
+  if (/(resolv|closed|complete|done|เสร็จ|ปิด|แก้ไข)/.test(value)) return "resolved";
+  return "pending";
+}
+
+function isLegacySupportReportRow(row) {
+  const targetType = String(row?.target_type || "").toLowerCase();
+  const title = String(row?.target_title || "");
+  return targetType === "support_ticket" || /ศูนย์ช่วยเหลือ|แจ้งปัญหาจากผู้ใช้/i.test(title);
+}
+
+// ----------------------------------------------------------------
+// GET /api/admin/badges — จำนวนรายการรอตรวจสอบและรายการใหม่
+// ----------------------------------------------------------------
+async function getAdminBadges(req, res, next) {
+  try {
+    const usersSince = parseIsoSinceParam(req.query?.usersSince);
+    const listingsSince = parseIsoSinceParam(req.query?.listingsSince);
+    const wantedPostsSince = parseIsoSinceParam(req.query?.wantedPostsSince);
+    const reviewsSince = parseIsoSinceParam(req.query?.reviewsSince);
+
+    const pendingReportsPromise = supabase
+      .from("reports")
+      .select("id, target_type, target_title")
+      .eq("status", "pending")
+      .limit(1000);
+
+    const supportStatusesPromise = supabase
+      .from("support_ticket_status")
+      .select("id, code, name");
+
+    const countSince = async (buildQuery, since) => {
+      if (!since) return 0;
+      const { count, error } = await buildQuery(since);
+      if (error) {
+        console.warn("[getAdminBadges] count query warning:", error.message);
+        return 0;
+      }
+      return count || 0;
+    };
+
+    const [
+      { data: pendingReportRows, error: pendingRepErr },
+      { data: supportStatusRows, error: supportStatErr },
+      newUsers,
+      newListings,
+      newWantedPosts,
+      newReviews,
+    ] = await Promise.all([
+      pendingReportsPromise,
+      supportStatusesPromise,
+      countSince(
+        (since) =>
+          supabase
+            .from("users")
+            .select("id", { count: "exact", head: true })
+            .neq("role", "admin")
+            .neq("status", "deleted")
+            .gt("created_at", since),
+        usersSince
+      ),
+      countSince(
+        (since) =>
+          supabase
+            .from("products")
+            .select("id", { count: "exact", head: true })
+            .gt("created_at", since),
+        listingsSince
+      ),
+      countSince(
+        (since) =>
+          supabase
+            .from("wanted_posts")
+            .select("id", { count: "exact", head: true })
+            .gt("created_at", since),
+        wantedPostsSince
+      ),
+      countSince(
+        (since) =>
+          supabase
+            .from("reviews")
+            .select("id", { count: "exact", head: true })
+            .gt("created_at", since),
+        reviewsSince
+      ),
+    ]);
+
+    if (pendingRepErr) throw pendingRepErr;
+
+    let pendingReports = 0;
+    let legacySupportPending = 0;
+    for (const row of pendingReportRows || []) {
+      if (isLegacySupportReportRow(row)) {
+        legacySupportPending += 1;
+      } else {
+        pendingReports += 1;
+      }
+    }
+
+    let supportTicketsPending = 0;
+    if (!supportStatErr && supportStatusRows?.length) {
+      const pendingStatusIds = supportStatusRows
+        .filter((s) => normalizeSupportBadgeStatus(s.code, s.name) === "pending")
+        .map((s) => s.id);
+      if (pendingStatusIds.length > 0) {
+        const { count, error: stErr } = await supabase
+          .from("support_tickets")
+          .select("id", { count: "exact", head: true })
+          .in("status_id", pendingStatusIds);
+        if (stErr) {
+          console.warn("[getAdminBadges] support_tickets warning:", stErr.message);
+        } else {
+          supportTicketsPending = count || 0;
+        }
+      }
+    } else if (supportStatErr) {
+      console.warn("[getAdminBadges] support_ticket_status warning:", supportStatErr.message);
+    }
+
+    const pendingSupportTickets = legacySupportPending + supportTicketsPending;
+    const pendingDisputes = pendingReports + pendingSupportTickets;
+
+    res.json({
+      badges: {
+        pendingReports,
+        pendingSupportTickets,
+        pendingDisputes,
+        newUsers,
+        newListings,
+        newWantedPosts,
+        newReviews,
+        total: pendingDisputes + newUsers + newListings + newWantedPosts + newReviews,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
 
 // ----------------------------------------------------------------
 // GET /api/admin/stats
@@ -700,6 +850,7 @@ async function deleteListing(req, res, next) {
         ? "สินค้ามีประวัติธุรกรรม จึงซ่อนออกจากตลาดถาวรและแจ้งเตือนผู้ขายแล้ว"
         : "ลบสินค้าและแจ้งเตือนผู้ขายเรียบร้อยแล้ว",
     });
+    emitAdminBadgeUpdate({ type: "listing_removed", id: prodId });
   } catch (err) {
     next(err);
   }
@@ -740,6 +891,7 @@ async function hideListing(req, res, next) {
     }
 
     res.json({ message: "ซ่อนประกาศและแจ้งเตือนเจ้าของประกาศเรียบร้อยแล้ว" });
+    emitAdminBadgeUpdate({ type: "listing_hidden", id: prodId });
   } catch (err) {
     next(err);
   }
@@ -1181,6 +1333,7 @@ async function deleteWantedPost(req, res, next) {
     }
 
     res.json({ message: "ลบโพสต์ตามหาสินค้าสำเร็จ" });
+    emitAdminBadgeUpdate({ type: "wanted_post_removed", id: postId });
   } catch (err) {
     next(err);
   }
@@ -1247,6 +1400,7 @@ module.exports = {
   adjustUserScore,
   triggerWeeklyRecovery,
   getStats,
+  getAdminBadges,
   getSellerLeaderboard,
   getUsers,
   getUserDetail,

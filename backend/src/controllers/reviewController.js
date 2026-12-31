@@ -2,6 +2,7 @@ const { supabase } = require("../config/db");
 const { formatUser } = require("../utils/statusHelper");
 const { recoverScoreOnDeal } = require("./meetupController");
 const { sendUserNotification } = require("../utils/notify");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
 
 // ----------------------------------------------------------------
 // GET /api/reviews/user/:userId  — รีวิวของผู้ใช้
@@ -207,6 +208,8 @@ async function createReview(req, res, next) {
       referenceType: "review",
       referenceId: review.id,
     });
+
+    emitAdminBadgeUpdate({ type: "review_created", id: review.id });
 
     res.status(201).json({
       message: "ส่งรีวิวสำเร็จและได้รับคะแนนความสำเร็จเรียบร้อยแล้ว",

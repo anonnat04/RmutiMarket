@@ -23,6 +23,7 @@ const {
   verifyTurnstile,
 } = require("../utils/validators");
 const { logErrorToTerminal } = require("../middleware/errorHandler");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
 const { formatUser } = require("../utils/statusHelper");
 const { logAdminAction } = require("../middleware/adminAuth");
 
@@ -221,6 +222,7 @@ async function register(req, res, next) {
 
     await throttleOtpRequests(email, req.ip);
     await issueOtp(email, newUser.id, "register_verify");
+    emitAdminBadgeUpdate({ type: "user_created", id: newUser.id });
 
     res.status(201).json({
       message: "สมัครสมาชิกสำเร็จ กรุณากรอกรหัส OTP 6 หลักที่ส่งไปยังอีเมลของคุณเพื่อยืนยันตัวตน",

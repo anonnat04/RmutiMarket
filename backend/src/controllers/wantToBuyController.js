@@ -1,6 +1,7 @@
 const { supabase } = require("../config/db");
 const { resolveCategoryId } = require("../utils/categories");
 const { formatCategory, formatUser, formatStatus, getStatusId } = require("../utils/statusHelper");
+const { emitAdminBadgeUpdate } = require("../services/chatSocket");
 
 // ----------------------------------------------------------------
 // Helper: Map Wanted Post to Frontend UI Model
@@ -153,6 +154,7 @@ async function createWantToBuyPost(req, res, next) {
       .single();
 
     if (error) throw error;
+    emitAdminBadgeUpdate({ type: "wanted_post_created", id: data.id });
     res.status(201).json({ message: "โพสต์สำเร็จ", postId: data.id, id: data.id });
   } catch (err) {
     next(err);

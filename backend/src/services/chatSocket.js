@@ -81,6 +81,17 @@ function emitMeetupUpdate(meetupId, payload) {
   console.log(`📍 [Socket.IO] Realtime meetup update emitted for ${room}`);
 }
 
+/**
+ * บรอดแคสต์อัปเดตตัวเลขแจ้งเตือนไปยังแอดมินที่ออนไลน์อยู่
+ */
+function emitAdminBadgeUpdate(payload = {}) {
+  if (!globalIo) return;
+  globalIo.to("admin_room").emit("admin_badge_update", {
+    ...payload,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 async function isConversationClosed(conversationId) {
   const convId = Number(conversationId);
   if (!Number.isInteger(convId) || convId <= 0) return false;
@@ -165,9 +176,13 @@ function setupChatSocket(httpServer, allowedOrigin) {
     // 1. ยืนยันตัวตนด้วย token เท่านั้น ห้ามเชื่อ userId ที่ client ส่งมา
     socket.on("authenticate", (data) => {
       let payload = null;
+      let isAdminPayload = false;
       try { payload = jwt.verify(data?.token, JWT_SECRET, { issuer: "campus-market-user" }); } catch (_) {}
       if (!payload) {
-        try { payload = jwt.verify(data?.token, ADMIN_JWT_SECRET, { issuer: "campus-market-admin" }); } catch (_) {}
+        try {
+          payload = jwt.verify(data?.token, ADMIN_JWT_SECRET, { issuer: "campus-market-admin" });
+          isAdminPayload = true;
+        } catch (_) {}
       }
       if (!payload?.sub || (data?.userId && String(data.userId) !== String(payload.sub))) {
         socket.emit("authentication_error", { error: "กรุณาเข้าสู่ระบบใหม่" });
@@ -175,7 +190,10 @@ function setupChatSocket(httpServer, allowedOrigin) {
       }
       // Socket may survive logout/account switch. Drop every previous identity/room first.
       const previousUserId = socket.data.userId;
-      if (previousUserId && String(previousUserId) !== String(payload.sub)) {
+      if (socket.data.isAdmin && (!isAdminPayload || String(socket.data.adminId) !== String(payload.sub))) {
+        socket.leave("admin_room");
+      }
+      if (previousUserId && (isAdminPayload || String(previousUserId) !== String(payload.sub))) {
         socket.leave(`user_${previousUserId}`);
         for (const convId of socket.data.joinedConversations) socket.leave(`conv_${convId}`);
         for (const meetupId of socket.data.meetupTargets.keys()) socket.leave(`meetup_${meetupId}`);
@@ -185,9 +203,22 @@ function setupChatSocket(httpServer, allowedOrigin) {
       }
       const authAttempt = (socket.data.authAttempt || 0) + 1;
       socket.data.authAttempt = authAttempt;
+
+      if (isAdminPayload || payload.role === "admin") {
+        socket.data.isAdmin = true;
+        socket.data.adminId = payload.sub;
+        socket.data.userId = null;
+        socket.data.userName = payload.username || "Admin";
+        socket.join("admin_room");
+        socket.emit("authenticated", { adminId: payload.sub, role: "admin" });
+        return;
+      }
+
+      socket.data.isAdmin = false;
+      socket.data.adminId = null;
       socket.data.userId = payload.sub;
       supabase.from("users").select("username, full_name").eq("id", payload.sub).maybeSingle().then(({ data: user }) => {
-        if (socket.data.authAttempt !== authAttempt || String(socket.data.userId) !== String(payload.sub)) return;
+        if (socket.data.authAttempt !== authAttempt || socket.data.isAdmin || String(socket.data.userId) !== String(payload.sub)) return;
         socket.data.userName = user?.username || user?.full_name || "ผู้ใช้";
         handleUserJoin(payload.sub, socket.data.userName);
         const pending = [...socket.data.pendingConversationJoins];
@@ -496,6 +527,7 @@ function setupChatSocket(httpServer, allowedOrigin) {
     });
 
     socket.on("disconnect", () => {
+      if (socket.data.isAdmin) return;
       const userData = onlineUsers.get(socket.id);
       onlineUsers.delete(socket.id);
       io.emit("online_users", Array.from(onlineUsers.values()));
@@ -528,5 +560,6 @@ module.exports = {
   emitNewMessage,
   emitMessagesRead,
   emitMeetupUpdate,
+  emitAdminBadgeUpdate,
   isConversationClosed,
 };

@@ -90,6 +90,7 @@ export function AdminDisputesPage() {
         reason: report.category || 'ละเมิดข้อกำหนดความปลอดภัยของมหาวิทยาลัย',
       });
       setNotice(res?.message || `ปลดและลบ ${itemLabel} เรียบร้อยแล้ว`);
+      window.dispatchEvent(new CustomEvent('cm-admin-badges-refresh'));
       fetchReports();
     } catch (err) {
       setLoadError(`เกิดข้อผิดพลาดในการปลด: ${err?.message || 'โปรดลองอีกครั้ง'}`);
@@ -109,6 +110,7 @@ export function AdminDisputesPage() {
         await api.adminResolveReport(token, report.id, { status: resolution, adminNote: note });
       }
       setNotice(resolution === 'dismissed' ? 'อัปเดตสถานะเป็นเพิกเฉยเรียบร้อย' : 'ทำเครื่องหมายดำเนินการแล้วเรียบร้อย');
+      window.dispatchEvent(new CustomEvent('cm-admin-badges-refresh'));
       fetchReports();
     } catch (err) {
       setLoadError(err?.message || 'บันทึกผลการตรวจสอบไม่สำเร็จ');
