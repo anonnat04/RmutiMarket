@@ -73,10 +73,21 @@ function describeScoreEntry(row) {
 // ทำให้สถานะ ticket เป็น pending / in_progress / resolved / dismissed ไม่ว่า code ใน DB จะตั้งชื่อว่าอะไร
 // (OPEN -> pending, IN_PROGRESS -> in_progress, RESOLVED -> resolved)
 function normalizeTicketStatus(code, name) {
-  const s = `${code || ""} ${name || ""}`.toLowerCase();
+  const c = String(code || "").trim().toLowerCase();
+  const n = String(name || "").trim().toLowerCase();
+
+  if (c) {
+    if (["dismissed", "dismiss", "rejected", "reject", "ignored", "ignore"].includes(c)) return "dismissed";
+    if (["in_progress", "in-progress", "progress", "checking", "investigating"].includes(c)) return "in_progress";
+    if (["resolved", "resolve", "closed", "close", "completed", "complete", "done"].includes(c)) return "resolved";
+    if (["open", "pending", "new", "waiting", "unread", "unresolved"].includes(c)) return "pending";
+  }
+
+  const s = `${c} ${n}`;
   if (/(dismiss|ignor|reject|เพิกเฉย|ปฏิเสธ)/.test(s)) return "dismissed";
-  if (/(in_progress|in-progress|progress|กำลัง)/.test(s)) return "in_progress";
-  if (/(resolv|done|complete|closed|แล้ว|เสร็จ|ปิด)/.test(s)) return "resolved";
+  if (/(in_progress|in-progress|progress|กำลังตรวจสอบ|กำลังดำเนินการ)/.test(s)) return "in_progress";
+  if (/(open|pending|new|wait|unresolved|รอ|เรื่องใหม่|เปิดเรื่อง|ยังไม่)/.test(s)) return "pending";
+  if (/(resolv|done|complete|closed|จัดการแล้ว|แก้ไขแล้ว|ดำเนินการแล้ว|เสร็จ|ปิด|แก้ไข)/.test(s)) return "resolved";
   return "pending";
 }
 

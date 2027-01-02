@@ -15,10 +15,21 @@ function parseIsoSinceParam(value) {
 }
 
 function normalizeSupportBadgeStatus(code, name) {
-  const value = `${code || ""} ${name || ""}`.toLowerCase();
+  const c = String(code || "").trim().toLowerCase();
+  const n = String(name || "").trim().toLowerCase();
+
+  if (c) {
+    if (["dismissed", "dismiss", "rejected", "reject", "ignored", "ignore"].includes(c)) return "dismissed";
+    if (["in_progress", "in-progress", "progress", "checking", "investigating"].includes(c)) return "in_progress";
+    if (["resolved", "resolve", "closed", "close", "completed", "complete", "done"].includes(c)) return "resolved";
+    if (["open", "pending", "new", "waiting", "unread", "unresolved"].includes(c)) return "pending";
+  }
+
+  const value = `${c} ${n}`;
   if (/(dismiss|reject|ignore|เพิกเฉย|ปฏิเสธ)/.test(value)) return "dismissed";
-  if (/(progress|กำลัง)/.test(value)) return "in_progress";
-  if (/(resolv|closed|complete|done|เสร็จ|ปิด|แก้ไข)/.test(value)) return "resolved";
+  if (/(in_progress|in-progress|progress|กำลังตรวจสอบ|กำลังดำเนินการ)/.test(value)) return "in_progress";
+  if (/(open|pending|new|wait|unresolved|รอ|เรื่องใหม่|เปิดเรื่อง|ยังไม่)/.test(value)) return "pending";
+  if (/(resolv|closed|complete|done|เสร็จ|ปิดเรื่อง|ปิดเคส|จัดการแล้ว|แก้ไขแล้ว|ดำเนินการแล้ว|แก้ไข)/.test(value)) return "resolved";
   return "pending";
 }
 
@@ -119,7 +130,7 @@ async function getAdminBadges(req, res, next) {
     let supportTicketsPending = 0;
     if (!supportStatErr && supportStatusRows?.length) {
       const pendingStatusIds = supportStatusRows
-        .filter((s) => normalizeSupportBadgeStatus(s.code, s.name) === "pending")
+        .filter((s) => ["pending", "in_progress"].includes(normalizeSupportBadgeStatus(s.code, s.name)))
         .map((s) => s.id);
       if (pendingStatusIds.length > 0) {
         const { count, error: stErr } = await supabase
@@ -149,6 +160,269 @@ async function getAdminBadges(req, res, next) {
         newWantedPosts,
         newReviews,
         total: pendingDisputes + newUsers + newListings + newWantedPosts + newReviews,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ----------------------------------------------------------------
+// GET /api/admin/notifications — รายการแจ้งเตือนทั้งหมดสำหรับแอดมิน (แยกประเภท + สถานะรอตรวจสอบ)
+// ----------------------------------------------------------------
+async function getAdminNotifications(req, res, next) {
+  try {
+    const perSourceLimit = Math.min(Math.max(parseInt(req.query?.limit, 10) || 20, 5), 50);
+
+    const safeQuery = async (label, queryPromise) => {
+      try {
+        const result = await queryPromise;
+        if (result?.error) {
+          console.warn(`[getAdminNotifications] ${label} warning:`, result.error.message);
+          return [];
+        }
+        return result?.data || [];
+      } catch (err) {
+        console.warn(`[getAdminNotifications] ${label} error:`, err?.message || err);
+        return [];
+      }
+    };
+
+    const [
+      pendingReportsCountRows,
+      supportStatusRows,
+      recentReports,
+      recentSupportTickets,
+      recentUsers,
+      recentListings,
+      recentWantedPosts,
+      recentReviews,
+    ] = await Promise.all([
+      safeQuery(
+        "pending_reports_count",
+        supabase.from("reports").select("id, target_type, target_title").eq("status", "pending").limit(1000)
+      ),
+      safeQuery(
+        "support_ticket_status",
+        supabase.from("support_ticket_status").select("id, code, name")
+      ),
+      safeQuery(
+        "reports",
+        supabase
+          .from("reports")
+          .select("id, target_type, target_id, target_title, category, status, reporter_name, created_at")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+      safeQuery(
+        "support_tickets",
+        supabase
+          .from("support_tickets")
+          .select("id, subject, message, created_at, support_categories(name), support_ticket_status(code, name), users!support_tickets_user_id_fkey(username, full_name)")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+      safeQuery(
+        "users",
+        supabase
+          .from("users")
+          .select("id, username, full_name, university_email, created_at")
+          .neq("role", "admin")
+          .neq("status", "deleted")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+      safeQuery(
+        "products",
+        supabase
+          .from("products")
+          .select("id, title, price, created_at, users!seller_id(username, full_name)")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+      safeQuery(
+        "wanted_posts",
+        supabase
+          .from("wanted_posts")
+          .select("id, title, budget_min, budget_max, created_at, users!buyer_id(username, full_name)")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+      safeQuery(
+        "reviews",
+        supabase
+          .from("reviews")
+          .select("id, rating, comment, created_at, reviewer:users!reviewer_id(username, full_name), reviewee:users!reviewee_id(username, full_name), transactions(products(title))")
+          .order("created_at", { ascending: false })
+          .limit(perSourceLimit)
+      ),
+    ]);
+
+    let pendingReports = 0;
+    let legacySupportPending = 0;
+    for (const row of pendingReportsCountRows) {
+      if (isLegacySupportReportRow(row)) {
+        legacySupportPending += 1;
+      } else {
+        pendingReports += 1;
+      }
+    }
+
+    let supportTicketsPending = 0;
+    const pendingStatusIds = (supportStatusRows || [])
+      .filter((s) => ["pending", "in_progress"].includes(normalizeSupportBadgeStatus(s.code, s.name)))
+      .map((s) => s.id);
+    if (pendingStatusIds.length > 0) {
+      const { count, error: stErr } = await supabase
+        .from("support_tickets")
+        .select("id", { count: "exact", head: true })
+        .in("status_id", pendingStatusIds);
+      if (stErr) {
+        console.warn("[getAdminNotifications] support_tickets count warning:", stErr.message);
+      } else {
+        supportTicketsPending = count || 0;
+      }
+    }
+
+    const pendingSupportTickets = legacySupportPending + supportTicketsPending;
+    const pendingDisputes = pendingReports + pendingSupportTickets;
+
+    const notifications = [];
+
+    for (const r of recentReports) {
+      const isLegacySupport = isLegacySupportReportRow(r);
+      const status = r.status || "pending";
+      notifications.push({
+        uid: `${isLegacySupport ? "support_legacy" : "report"}:${r.id}`,
+        id: r.id,
+        category: isLegacySupport ? "support" : "report",
+        section: "disputes",
+        title: isLegacySupport
+          ? `แจ้งปัญหา: ${r.target_title || "ข้อความติดต่อแอดมิน"}`
+          : `รายงานใหม่: ${r.target_title || `#${r.target_id || r.id}`}`,
+        message: `${r.category || (isLegacySupport ? "ศูนย์ช่วยเหลือ" : "รายงานความไม่เหมาะสม")}${r.reporter_name ? ` • โดย ${r.reporter_name}` : ""}`,
+        status,
+        isPending: ["pending", "in_progress"].includes(status),
+        link: isLegacySupport ? "/admin/disputes?tab=support" : "/admin/disputes?tab=reports",
+        createdAt: r.created_at,
+      });
+    }
+
+    for (const t of recentSupportTickets) {
+      const catObj = Array.isArray(t.support_categories) ? t.support_categories[0] : t.support_categories;
+      const statObj = Array.isArray(t.support_ticket_status) ? t.support_ticket_status[0] : t.support_ticket_status;
+      const userObj = Array.isArray(t.users) ? t.users[0] : t.users;
+      const status = normalizeSupportBadgeStatus(statObj?.code, statObj?.name);
+      const senderName = userObj?.full_name || userObj?.username || "ผู้ใช้ในระบบ";
+      notifications.push({
+        uid: `support:${t.id}`,
+        id: t.id,
+        category: "support",
+        section: "disputes",
+        title: `แจ้งปัญหา: ${t.subject || "คำขอช่วยเหลือ"}`,
+        message: `${catObj?.name || "ศูนย์ช่วยเหลือ"} • โดย ${senderName}`,
+        status,
+        isPending: ["pending", "in_progress"].includes(status),
+        link: "/admin/disputes?tab=support",
+        createdAt: t.created_at,
+      });
+    }
+
+    for (const u of recentUsers) {
+      notifications.push({
+        uid: `user:${u.id}`,
+        id: u.id,
+        category: "user",
+        section: "users",
+        title: `ผู้ใช้สมัครใหม่: ${u.full_name || u.username || `#${u.id}`}`,
+        message: u.university_email || (u.username ? `@${u.username}` : "สมาชิกใหม่"),
+        status: "new",
+        isPending: false,
+        link: "/admin/users",
+        createdAt: u.created_at,
+      });
+    }
+
+    for (const p of recentListings) {
+      const seller = Array.isArray(p.users) ? p.users[0] : p.users;
+      const sellerName = seller?.full_name || seller?.username || "ผู้ขาย";
+      notifications.push({
+        uid: `listing:${p.id}`,
+        id: p.id,
+        category: "listing",
+        section: "listings",
+        title: `ประกาศสินค้าใหม่: ${p.title || `#${p.id}`}`,
+        message: `฿${Number(p.price || 0).toLocaleString()} • โดย ${sellerName}`,
+        status: "new",
+        isPending: false,
+        link: "/admin/listings",
+        createdAt: p.created_at,
+      });
+    }
+
+    for (const w of recentWantedPosts) {
+      const buyer = Array.isArray(w.users) ? w.users[0] : w.users;
+      const buyerName = buyer?.full_name || buyer?.username || "ผู้ซื้อ";
+      const budgetMax = w.budget_max != null ? Number(w.budget_max) : null;
+      const budgetMin = w.budget_min != null ? Number(w.budget_min) : null;
+      const budgetLabel =
+        budgetMax != null
+          ? `ไม่เกิน ฿${budgetMax.toLocaleString()}`
+          : budgetMin != null
+          ? `เริ่มต้น ฿${budgetMin.toLocaleString()}`
+          : "ไม่ระบุงบ";
+      notifications.push({
+        uid: `wanted:${w.id}`,
+        id: w.id,
+        category: "wanted",
+        section: "wantedPosts",
+        title: `โพสต์ตามหาใหม่: ${w.title || `#${w.id}`}`,
+        message: `${budgetLabel} • โดย ${buyerName}`,
+        status: "new",
+        isPending: false,
+        link: "/admin/wanted-posts",
+        createdAt: w.created_at,
+      });
+    }
+
+    for (const rv of recentReviews) {
+      const reviewer = Array.isArray(rv.reviewer) ? rv.reviewer[0] : rv.reviewer;
+      const reviewee = Array.isArray(rv.reviewee) ? rv.reviewee[0] : rv.reviewee;
+      const prodTitle = rv.transactions?.products?.title || "คำสั่งซื้อ";
+      const reviewerName = reviewer?.full_name || reviewer?.username || "ผู้รีวิว";
+      const revieweeName = reviewee?.full_name || reviewee?.username || "คู่ค้า";
+      const snippet = rv.comment ? ` — "${String(rv.comment).slice(0, 45)}"` : "";
+      notifications.push({
+        uid: `review:${rv.id}`,
+        id: rv.id,
+        category: "review",
+        section: "reviews",
+        title: `รีวิวใหม่ (${rv.rating || 0} ดาว): ${prodTitle}`,
+        message: `${reviewerName} → ${revieweeName}${snippet}`,
+        status: "new",
+        isPending: false,
+        link: "/admin/reviews",
+        createdAt: rv.created_at,
+      });
+    }
+
+    const toUtcMillis = (isoLike) => {
+      if (!isoLike) return 0;
+      const str = String(isoLike);
+      const hasTz = /Z$|[+-]\d{2}:?\d{2}$/.test(str);
+      const normalized = str.includes(" ") && !str.includes("T") ? str.replace(" ", "T") : str;
+      const t = new Date(hasTz ? normalized : `${normalized}Z`).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+
+    notifications.sort((a, b) => toUtcMillis(b.createdAt) - toUtcMillis(a.createdAt));
+
+    res.json({
+      notifications: notifications.slice(0, 60),
+      pendingCounts: {
+        pendingReports,
+        pendingSupportTickets,
+        pendingDisputes,
       },
     });
   } catch (err) {
@@ -1401,6 +1675,7 @@ module.exports = {
   triggerWeeklyRecovery,
   getStats,
   getAdminBadges,
+  getAdminNotifications,
   getSellerLeaderboard,
   getUsers,
   getUserDetail,

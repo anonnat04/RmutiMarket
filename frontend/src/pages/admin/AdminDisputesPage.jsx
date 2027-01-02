@@ -137,8 +137,14 @@ export function AdminDisputesPage() {
     const curType = item.target_type || item.type || 'product';
     const category = item.category || '';
 
-    // กรองสถานะ
-    if (statusFilter !== 'all' && curStatus !== statusFilter) return false;
+    // กรองสถานะ (รวม in_progress ไว้ในรอดำเนินการด้วยเพื่อไม่ให้รายการตกหล่น)
+    if (statusFilter !== 'all') {
+      if (statusFilter === 'pending') {
+        if (curStatus !== 'pending' && curStatus !== 'in_progress') return false;
+      } else if (curStatus !== statusFilter) {
+        return false;
+      }
+    }
 
     // กรองประเภทย่อย
     if (activeMainTab === 'reports') {
@@ -150,8 +156,9 @@ export function AdminDisputesPage() {
     return true;
   });
 
-  const pendingReportsCount = productAndPostReports.filter((r) => (r.status || 'pending') === 'pending').length;
-  const pendingSupportCount = supportTicketReports.filter((r) => (r.status || 'pending') === 'pending').length;
+  const isPendingStatus = (status) => !status || status === 'pending' || status === 'in_progress';
+  const pendingReportsCount = productAndPostReports.filter((r) => isPendingStatus(r.status)).length;
+  const pendingSupportCount = supportTicketReports.filter((r) => isPendingStatus(r.status)).length;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -350,9 +357,11 @@ export function AdminDisputesPage() {
       ) : (
         <div className="space-y-3.5">
           {filteredItems.map((item) => {
-            const isPending = (item.status || 'pending') === 'pending';
-            const isResolved = item.status === 'resolved';
-            const isDismissed = item.status === 'dismissed';
+            const curStatus = item.status || 'pending';
+            const isInProgress = curStatus === 'in_progress';
+            const isPending = curStatus === 'pending' || isInProgress;
+            const isResolved = curStatus === 'resolved';
+            const isDismissed = curStatus === 'dismissed';
             const itemType = item.target_type || item.type || 'product';
             const isPost = itemType === 'wanted_post';
             const isSupport = isSupportItem(item) || activeMainTab === 'support';
@@ -442,7 +451,9 @@ export function AdminDisputesPage() {
                     }`}
                   >
                     {isPending ? (
-                      <span className="inline-flex items-center gap-1"><Clock size={12} /> รอดำเนินการ</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} /> {isInProgress ? 'กำลังดำเนินการ' : 'รอดำเนินการ'}
+                      </span>
                     ) : isResolved ? (
                       <span className="inline-flex items-center gap-1"><CheckCircle2 size={12} /> จัดการแล้ว</span>
                     ) : (

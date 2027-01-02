@@ -418,6 +418,8 @@ export const api = {
     const query = qs.toString();
     return request(`/api/admin/badges${query ? `?${query}` : ""}`, { token });
   },
+  adminGetNotifications: (token, limit = 20) =>
+    request(`/api/admin/notifications?limit=${limit}`, { token }),
   adminGetSellerStats: (token, limit = 100) =>
     request(`/api/admin/seller-stats?limit=${limit}`, { token }),
   adminGetReports: (token, params = {}) => {

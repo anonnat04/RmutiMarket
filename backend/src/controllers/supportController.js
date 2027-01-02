@@ -3,10 +3,21 @@ const { logAdminAction } = require('../middleware/adminAuth');
 const { emitAdminBadgeUpdate } = require('../services/chatSocket');
 
 function normalizeStatus(code, name) {
-  const value = `${code || ''} ${name || ''}`.toLowerCase();
+  const c = String(code || '').trim().toLowerCase();
+  const n = String(name || '').trim().toLowerCase();
+
+  if (c) {
+    if (['dismissed', 'dismiss', 'rejected', 'reject', 'ignored', 'ignore'].includes(c)) return 'dismissed';
+    if (['in_progress', 'in-progress', 'progress', 'checking', 'investigating'].includes(c)) return 'in_progress';
+    if (['resolved', 'resolve', 'closed', 'close', 'completed', 'complete', 'done'].includes(c)) return 'resolved';
+    if (['open', 'pending', 'new', 'waiting', 'unread', 'unresolved'].includes(c)) return 'pending';
+  }
+
+  const value = `${c} ${n}`;
   if (/(dismiss|reject|ignore|เพิกเฉย|ปฏิเสธ)/.test(value)) return 'dismissed';
-  if (/(progress|กำลัง)/.test(value)) return 'in_progress';
-  if (/(resolv|closed|complete|done|เสร็จ|ปิด|แก้ไข)/.test(value)) return 'resolved';
+  if (/(in_progress|in-progress|progress|กำลังตรวจสอบ|กำลังดำเนินการ)/.test(value)) return 'in_progress';
+  if (/(open|pending|new|wait|unresolved|รอ|เรื่องใหม่|เปิดเรื่อง|ยังไม่)/.test(value)) return 'pending';
+  if (/(resolv|closed|complete|done|เสร็จ|ปิดเรื่อง|ปิดเคส|จัดการแล้ว|แก้ไขแล้ว|ดำเนินการแล้ว|แก้ไข)/.test(value)) return 'resolved';
   return 'pending';
 }
 
@@ -53,7 +64,9 @@ exports.createTicket = async (req, res, next) => {
     if (categoryError) throw categoryError;
     if (statusError) throw statusError;
     const matchedCategory = (categories || []).find((item) => categoryMatches(item.name, category));
-    const openStatus = (statuses || []).find((item) => /open|pending|new|รอ/i.test(`${item.code} ${item.name}`));
+    const openStatus =
+      (statuses || []).find((item) => normalizeStatus(item.code, item.name) === 'pending') ||
+      (statuses || []).find((item) => /open|pending|new|รอ/i.test(`${item.code} ${item.name}`));
     if (!matchedCategory || !openStatus) {
       return res.status(400).json({ success: false, message: 'ไม่พบหมวดหมู่ที่เลือก' });
     }
