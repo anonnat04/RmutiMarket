@@ -9,7 +9,7 @@ import { ImageUploader } from '@/components/product/ImageUploader';
 import { useMyListingsStore } from '@/store/myListingsStore';
 import { fetchProductDetail } from '@/services/productService';
 import { api } from '@/lib/api';
-import { ArrowLeft, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Save, Trash2, Lock } from 'lucide-react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 
 const sellableCategories = categories.filter((c) => c.slug !== 'all');
@@ -45,6 +45,7 @@ export function EditProductPage() {
   const removeListing = useMyListingsStore((s) => s.removeListing);
 
   const [loading, setLoading] = useState(true);
+  const [productStatus, setProductStatus] = useState('active');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -63,6 +64,11 @@ export function EditProductPage() {
     setLoading(true);
     fetchProductDetail(id).then((p) => {
       if (p) {
+        const resolvedStatus =
+          p.status === 'sold' || Number(p.status_id) === 3
+            ? 'sold'
+            : p.status || 'active';
+        setProductStatus(resolvedStatus);
         setTitle(p.title || '');
         setDescription(p.description || '');
         setPrice(String(p.price || ''));
@@ -183,13 +189,17 @@ export function EditProductPage() {
       if (res?.listing) {
         Object.assign(updatedData, res.listing);
       }
+      updateListing(id, updatedData);
+      setSubmitting(false);
+      navigate(`/products/${id}`);
     } catch (apiErr) {
       console.warn("Backend updateListing error:", apiErr);
+      setErrors((prev) => ({
+        ...prev,
+        form: apiErr?.message || 'ไม่สามารถบันทึกการแก้ไขได้ กรุณาลองใหม่อีกครั้ง',
+      }));
+      setSubmitting(false);
     }
-
-    updateListing(id, updatedData);
-    setSubmitting(false);
-    navigate(`/products/${id}`);
   };
 
   const handleConfirmDelete = async () => {
@@ -207,6 +217,38 @@ export function EditProductPage() {
 
   if (loading) {
     return <div className="cm-card h-96 animate-pulse bg-surface-muted mx-auto max-w-2xl" />;
+  }
+
+  if (productStatus === 'sold') {
+    return (
+      <div className="mx-auto max-w-lg py-10">
+        <div className="cm-card p-6 sm:p-8 text-center border border-gray-200 space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-gray-500">
+            <Lock size={26} />
+          </div>
+          <div className="space-y-1">
+            <h1 className="text-lg font-extrabold text-ink-900">สินค้านี้ขายเสร็จสิ้นแล้ว</h1>
+            <p className="text-xs text-ink-500">
+              ไม่สามารถแก้ไขข้อมูล ราคา หรือรูปภาพของสินค้าที่ขายเสร็จแล้วได้
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <Link
+              to="/my-products"
+              className="rounded-xl bg-brand-500 px-4 py-2 text-xs font-bold text-white hover:bg-brand-600 transition-colors"
+            >
+              กลับไปสินค้าของฉัน
+            </Link>
+            <Link
+              to={`/products/${id}`}
+              className="rounded-xl border border-surface-border bg-white px-4 py-2 text-xs font-semibold text-ink-700 hover:bg-surface-muted transition-colors"
+            >
+              ดูหน้าสินค้า
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -235,6 +277,11 @@ export function EditProductPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="cm-card p-6 flex flex-col gap-5 border border-surface-border" noValidate>
+        {errors.form && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+            {errors.form}
+          </div>
+        )}
         <div>
           <p className="mb-1.5 text-sm font-medium text-ink-900">รูปสินค้า</p>
           <ImageUploader

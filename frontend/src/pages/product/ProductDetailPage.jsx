@@ -525,15 +525,24 @@ export function ProductDetailPage() {
 
           {/* ─── Main Action Buttons (ซื้อสินค้า / แชท / เซฟ) ─── */}
           {isMyProduct ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-center justify-between">
-              <p className="text-sm font-bold text-amber-800">นี่คือสินค้าที่คุณลงขาย</p>
-              <Link
-                to={`/products/${product.id}/edit`}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 transition-colors shadow-xs"
-              >
-                แก้ไขสินค้า
-              </Link>
-            </div>
+            isSold ? (
+              <div className="rounded-2xl border border-gray-200 bg-gray-100 p-4 flex items-center justify-between gap-3">
+                <p className="text-sm font-bold text-gray-700">สินค้านี้ขายเสร็จสิ้นแล้ว</p>
+                <span className="rounded-xl bg-gray-200 px-3.5 py-1.5 text-xs font-bold text-gray-600">
+                  แก้ไขไม่ได้
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-center justify-between">
+                <p className="text-sm font-bold text-amber-800">นี่คือสินค้าที่คุณลงขาย</p>
+                <Link
+                  to={`/products/${product.id}/edit`}
+                  className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600 transition-colors shadow-xs"
+                >
+                  แก้ไขสินค้า
+                </Link>
+              </div>
+            )
           ) : isSellerSuspended ? (
             <div className="hidden md:block">{sellerSuspendedNotice}</div>
           ) : isUnavailable ? (
@@ -604,15 +613,24 @@ export function ProductDetailPage() {
       {/* ─── Mobile Sticky Bottom Action Bar (Fixed bottom for phone users) ─── */}
       <div className="fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-gray-200/90 px-3.5 py-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+8px)] md:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
         {isMyProduct ? (
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-bold text-amber-800">นี่คือสินค้าที่คุณลงขาย</span>
-            <Link
-              to={`/products/${product.id}/edit`}
-              className="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-amber-600 transition-colors"
-            >
-              แก้ไขสินค้า
-            </Link>
-          </div>
+          isSold ? (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-gray-700">สินค้านี้ขายเสร็จสิ้นแล้ว</span>
+              <span className="rounded-xl bg-gray-200 px-4 py-2 text-xs font-bold text-gray-600">
+                แก้ไขไม่ได้
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-amber-800">นี่คือสินค้าที่คุณลงขาย</span>
+              <Link
+                to={`/products/${product.id}/edit`}
+                className="rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-amber-600 transition-colors"
+              >
+                แก้ไขสินค้า
+              </Link>
+            </div>
+          )
         ) : isSellerSuspended ? (
           <p className="py-1 text-center text-xs font-bold text-red-600 inline-flex items-center justify-center gap-1.5 w-full">
             <Ban size={13} /> ระงับการทำธุรกรรมชั่วคราว (Trust Score ผู้ขายต่ำกว่า 50)

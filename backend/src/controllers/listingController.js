@@ -387,6 +387,28 @@ async function updateListing(req, res, next) {
       return res.status(403).json({ error: "คุณไม่มีสิทธิ์แก้ไขสินค้านี้ (ไม่ใช่เจ้าของประกาศ)" });
     }
 
+    if (!isAdmin) {
+      const [{ data: prodState, error: prodStateErr }, { data: txns, error: txErr }] = await Promise.all([
+        supabase.from("products").select("status_id").eq("id", prodId).maybeSingle(),
+        supabase.from("transactions").select("id, status_id, buyer_received, seller_handed_over").eq("product_id", prodId),
+      ]);
+      if (prodStateErr) throw prodStateErr;
+      if (txErr) throw txErr;
+
+      const isSoldLocked =
+        Number(prodState?.status_id) === 3 ||
+        (txns || []).some(
+          (t) =>
+            Number(t.status_id) === 3 ||
+            t.buyer_received ||
+            t.seller_handed_over
+        );
+
+      if (isSoldLocked) {
+        return res.status(409).json({ error: "สินค้านี้ขายเสร็จสิ้นแล้ว ไม่สามารถแก้ไขได้" });
+      }
+    }
+
     const { data: updatedProd, error } = await supabase
       .from("products")
       .update(updates)

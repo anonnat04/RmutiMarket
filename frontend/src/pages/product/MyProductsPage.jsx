@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Package, Store, Archive, FileText, Pencil, Trash2, Tag, CheckCircle, ArrowLeft } from 'lucide-react';
+import { Plus, Package, Store, Archive, FileText, Pencil, Trash2, Tag, CheckCircle, ArrowLeft, Lock } from 'lucide-react';
 import { useMyListingsStore } from '@/store/myListingsStore';
 import { useAuthStore } from '@/store/authStore';
 import { ProductCard } from '@/components/product/ProductCard';
@@ -24,6 +24,7 @@ export function MyProductsPage() {
   const [activeTab, setActiveTab] = useState('active');
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   // แก้ไข: localListings จาก useMyListingsStore ถูก persist ไว้ใน localStorage
   // แบบไม่ผูกกับบัญชีไหนเลย (key เดียวใช้ร่วมกันทุกบัญชีบนเครื่องเดียวกัน)
@@ -66,15 +67,19 @@ export function MyProductsPage() {
   const handleConfirmDelete = async () => {
     if (!deleteTargetId) return;
     setDeleting(true);
+    setActionError('');
     try {
       await api.deleteListing(deleteTargetId);
+      useMyListingsStore.getState().removeListing(deleteTargetId);
+      setDbListings((prev) => prev.filter((p) => String(p.id) !== String(deleteTargetId)));
+      setDeleteTargetId(null);
     } catch (e) {
       console.warn("Delete listing API error:", e);
+      setActionError(e?.message || 'ไม่สามารถลบประกาศสินค้านี้ได้');
+      setDeleteTargetId(null);
+    } finally {
+      setDeleting(false);
     }
-    useMyListingsStore.getState().removeListing(deleteTargetId);
-    setDbListings((prev) => prev.filter((p) => String(p.id) !== String(deleteTargetId)));
-    setDeleting(false);
-    setDeleteTargetId(null);
   };
 
   const handleStatusChange = async (id, status) => {
@@ -162,6 +167,19 @@ export function MyProductsPage() {
         ))}
       </div>
 
+      {actionError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError('')}
+            className="text-red-500 hover:text-red-700 font-bold"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
+
       {/* Grid */}
       {filtered.length === 0 ? (
         <EmptyState
@@ -175,22 +193,29 @@ export function MyProductsPage() {
               <ProductCard product={p} />
 
               {/* Action buttons */}
-              <div className="flex gap-1.5">
-                <Link
-                  to={`/products/${p.id}/edit`}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border bg-white px-2 py-1.5 text-xs font-semibold text-ink-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 transition-colors"
-                >
-                  <Pencil size={12} />
-                  แก้ไข
-                </Link>
-                <button
-                  onClick={() => setDeleteTargetId(p.id)}
-                  className="flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 transition-colors"
-                  title="ลบประกาศ"
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
+              {p.status === 'sold' ? (
+                <div className="flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-gray-100 px-2.5 py-1.5 text-xs font-semibold text-gray-500 cursor-not-allowed select-none">
+                  <Lock size={12} />
+                  ขายแล้ว แก้ไขไม่ได้
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <Link
+                    to={`/products/${p.id}/edit`}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-surface-border bg-white px-2 py-1.5 text-xs font-semibold text-ink-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 transition-colors"
+                  >
+                    <Pencil size={12} />
+                    แก้ไข
+                  </Link>
+                  <button
+                    onClick={() => setDeleteTargetId(p.id)}
+                    className="flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 transition-colors"
+                    title="ลบประกาศ"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
